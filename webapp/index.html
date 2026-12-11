@@ -4,10 +4,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet"
-    integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+    integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <script>
+    // apply the saved theme before the first paint (light, dark, astro)
+    (function () {
+      var theme = localStorage.getItem("gp2Theme") || "light";
+      document.documentElement.setAttribute("data-bs-theme", theme === "light" ? "light" : "dark");
+      document.documentElement.setAttribute("data-gp2-theme", theme);
+    })();
+  </script>
   <title>GPhoto2WebApp</title>
-  <link href="main.css" rel="stylesheet">
+  <!-- ?v=...: version of the web app (GP2_WEBAPP_VERSION in app.js); change it on every change of
+       favicon/main.css/config.js/app.js, so browsers load the new files -->
+  <link rel="icon" href="favicon.ico?v=1.0.0" sizes="16x16 32x32 48x48 64x64">
+  <link href="main.css?v=1.0.0" rel="stylesheet">
 </head>
 
 <body>
@@ -28,6 +39,9 @@
         <button class="btn-sidebar nav-link" id="v-pills-capture-tab" data-bs-toggle="pill"
           data-bs-target="#v-pills-capture" type="button" role="tab" aria-controls="v-pills-capture"
           aria-selected="false">capture</button>
+        <button class="btn-sidebar nav-link" id="v-pills-sequence-tab" data-bs-toggle="pill"
+          data-bs-target="#v-pills-sequence" type="button" role="tab" aria-controls="v-pills-sequence"
+          aria-selected="false" onclick="gp2PrepareSequencePage()">sequence</button>
         <button class="btn-sidebar nav-link" id="v-pills-config-tab" data-bs-toggle="pill"
           data-bs-target="#v-pills-config" type="button" role="tab" aria-controls="v-pills-config" aria-selected="false"
           onclick="gp2PrepareConfigPage()">config</button>
@@ -55,6 +69,24 @@
 
           <h1>Home</h1>
 
+          <div class="card mb-4" style="max-width: 36em">
+            <div class="card-body">
+              <div class="form-label"><strong>Theme</strong></div>
+              <div class="btn-group" role="group" aria-label="theme">
+                <input type="radio" class="btn-check" name="gp2Theme" id="gp2ThemeLight" value="light"
+                  autocomplete="off" onchange="gp2SetTheme(this.value)">
+                <label class="btn btn-outline-primary" for="gp2ThemeLight">Light</label>
+                <input type="radio" class="btn-check" name="gp2Theme" id="gp2ThemeDark" value="dark"
+                  autocomplete="off" onchange="gp2SetTheme(this.value)">
+                <label class="btn btn-outline-primary" for="gp2ThemeDark">Dark</label>
+                <input type="radio" class="btn-check" name="gp2Theme" id="gp2ThemeAstro" value="astro"
+                  autocomplete="off" onchange="gp2SetTheme(this.value)">
+                <label class="btn btn-outline-primary" for="gp2ThemeAstro">Astro</label>
+              </div>
+              <div class="form-text">Astro: dim red on black, keeps your eyes dark adapted at night.</div>
+            </div>
+          </div>
+
           To enable the sample api calls change the <code>gphoto2_webapi_url</code> to your gphoto2-webapi server url at
           the top of the <tt>config.js</tt> file.
           <pre>
@@ -77,7 +109,7 @@
 
           <hr />
 
-          July 2022, Thorsten Ludewig (t.ludewig@gmail.com)
+          2022-2026, Thorsten Ludewig (t.ludewig@gmail.com)
 
         </div>
 
@@ -141,7 +173,11 @@
           <h1>capture</h1>
 
           <p>
-            <button class="btn btn-primary" onclick="gp2TriggerCapture()">trigger capture</button>
+            <button id="gp2TriggerCaptureButton" class="btn btn-primary" onclick="gp2TriggerCapture()">
+              <span id="gp2TriggerCaptureLoading" style="display: none" class="spinner-border spinner-border-sm"
+                role="status" aria-hidden="true"></span>
+              trigger capture
+            </button>
 
             <button id="gp2CaptureImageButton" class="btn btn-primary" onclick="gp2CaptureImage()">
               <span id="gp2CaptureImageLoading" style="display: none" class="spinner-border spinner-border-sm"
@@ -155,6 +191,37 @@
               capture image and download (to server)
             </button>
           </p>
+
+          <p>
+            <button id="gp2ShutterHalfPressButton" class="btn btn-warning" onclick="gp2ShutterPress('half')">
+              Half Press Shutter
+            </button>
+            <button id="gp2ShutterFullPressButton" class="btn btn-warning" onclick="gp2ShutterPress('full')">
+              Full Press Shutter
+            </button>
+            <button id="gp2ShutterReleaseButton" class="btn btn-warning" onclick="gp2ShutterRelease()" disabled>
+              <span id="gp2ShutterReleaseLoading" style="display: none" class="spinner-border spinner-border-sm"
+                role="status" aria-hidden="true"></span>
+              <span id="gp2ShutterReleaseText">Release Shutter</span>
+            </button>
+          </p>
+
+          <form class="row g-2 align-items-end" onsubmit="gp2CaptureBulb(); return false;">
+            <div class="col-auto">
+              <label for="bulbSeconds" class="form-label">long exposure (bulb) &middot; seconds</label>
+              <input type="number" class="form-control" id="bulbSeconds" min="1" max="240" value="30">
+            </div>
+            <div class="col-auto">
+              <button type="submit" id="gp2CaptureBulbButton" class="btn btn-primary">
+                <span id="gp2CaptureBulbLoading" style="display: none" class="spinner-border spinner-border-sm"
+                  role="status" aria-hidden="true"></span>
+                <span id="gp2CaptureBulbText">long exposure</span>
+              </button>
+            </div>
+            <div class="col-12 form-text">
+              Needs mode M with shutter speed Bulb. The server is busy during the exposure.
+            </div>
+          </form>
 
           <hr />
 
@@ -179,6 +246,13 @@
             </a>
           </p>
 
+          <div id="gp2PhotoSummary" class="card mb-3" style="display: none">
+            <div class="card-header">photo values</div>
+            <div class="card-body">
+              <div class="row row-cols-2 row-cols-md-4 g-3" id="gp2PhotoSummaryValues"></div>
+            </div>
+          </div>
+
           <div style="height: 30em" class="overflow-auto">
             <table id="gp2ExifTable" class="table table-striped table-responsive">
               <thead class="table-dark">
@@ -193,16 +267,109 @@
         </div>
 
         <!--
+  sequence
+-->
+        <div class="tab-pane fade" id="v-pills-sequence" role="tabpanel" aria-labelledby="v-pills-sequence-tab">
+          <h1>sequence</h1>
+
+          <div class="card mb-3">
+            <div class="card-body d-flex align-items-center">
+              <div class="me-auto">
+                <div class="text-muted small">Camera Mode Wheel</div>
+                <div class="fs-4" id="gp2SeqModeWheel">&ndash;</div>
+                <div class="form-text">Tv and Av can only be set in mode M (Bulb needs mode M, too).</div>
+              </div>
+              <button type="button" class="btn btn-outline-secondary" id="gp2SeqReloadButton"
+                onclick="gp2PrepareSequencePage()">reload</button>
+            </div>
+          </div>
+
+          <form class="row g-3" id="gp2SeqForm" onsubmit="return false;">
+            <div class="col-12">
+              <div class="form-label">Exposure</div>
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="gp2SeqExposure" id="gp2SeqExposureTv"
+                  value="tv" checked onchange="gp2SeqUpdateExposureUi()">
+                <label class="form-check-label" for="gp2SeqExposureTv">Tv (shutter speed)</label>
+              </div>
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="gp2SeqExposure" id="gp2SeqExposureBulb"
+                  value="bulb" onchange="gp2SeqUpdateExposureUi()">
+                <label class="form-check-label" for="gp2SeqExposureBulb">Bulb (seconds)</label>
+              </div>
+            </div>
+
+            <div class="col-md-3" id="gp2SeqTvCol">
+              <label for="gp2SeqTv" class="form-label"><strong>Tv</strong> &middot; <span id="gp2SeqTvLabel"></span></label>
+              <select id="gp2SeqTv" class="form-select" disabled></select>
+            </div>
+            <div class="col-md-3" id="gp2SeqBulbCol" style="display: none">
+              <label for="gp2SeqBulbSeconds" class="form-label"><strong>Bulb</strong> &middot; seconds</label>
+              <input type="number" class="form-control" id="gp2SeqBulbSeconds" min="1" max="240" value="30">
+            </div>
+            <div class="col-md-3">
+              <label for="gp2SeqAv" class="form-label"><strong>Av</strong> &middot; <span id="gp2SeqAvLabel"></span></label>
+              <select id="gp2SeqAv" class="form-select" disabled></select>
+            </div>
+            <div class="col-md-3">
+              <label for="gp2SeqIso" class="form-label"><strong>ISO</strong> &middot; <span id="gp2SeqIsoLabel"></span></label>
+              <select id="gp2SeqIso" class="form-select" disabled></select>
+            </div>
+            <div class="col-md-3"></div>
+
+            <div class="col-md-3">
+              <label for="gp2SeqCount" class="form-label"><strong>Number of images</strong></label>
+              <input type="number" class="form-control" id="gp2SeqCount" min="1" max="9999" value="10">
+            </div>
+            <div class="col-md-3">
+              <label for="gp2SeqPause" class="form-label"><strong>Pause between images</strong> &middot; seconds</label>
+              <input type="number" class="form-control" id="gp2SeqPause" min="0" max="86400" step="0.5" value="5">
+            </div>
+
+            <div class="col-12">
+              <button type="button" class="btn btn-success" id="gp2SeqStartButton" onclick="gp2SeqStart()">Start</button>
+              <button type="button" class="btn btn-danger" id="gp2SeqAbortButton" onclick="gp2SeqAbort()" disabled>Abort</button>
+              <div class="form-text">
+                The sequence runs in this browser window: keep it open. Abort stops during a pause at once,
+                during an exposure after the current image.
+              </div>
+            </div>
+          </form>
+
+          <div class="mt-4">
+            <div class="progress mb-2" style="height: 1.5em">
+              <div class="progress-bar" id="gp2SeqProgress" role="progressbar" style="width: 0%">0 / 0</div>
+            </div>
+            <div id="gp2SeqStatus" class="mb-3">&ndash;</div>
+
+            <table class="table table-striped table-sm">
+              <thead class="table-dark">
+                <tr><th>#</th><th>started</th><th>files</th><th>exposure</th><th>result</th></tr>
+              </thead>
+              <tbody id="gp2SeqLog"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!--
   config
 -->
         <div class="tab-pane fade" id="v-pills-config" role="tabpanel" aria-labelledby="v-pills-config-tab">
           <h1>config</h1>
-          <form class="row">
-            <div class="col-12">
-              <label for="inputSelectIso" class="form-label" id="labelIso">ISO Speed</label>
-              <select id="inputSelectIso" onchange="gp2InputSelectIso(this)" name="inputSelectIso" class="form-select">
-              </select>
+
+          <div class="card mb-4">
+            <div class="card-body d-flex align-items-center">
+              <div class="me-auto">
+                <div class="text-muted small" id="labelModeWheel">Camera Mode Wheel</div>
+                <div class="display-6" id="gp2ModeWheel">&ndash;</div>
+              </div>
+              <button type="button" class="btn btn-outline-secondary" onclick="gp2PrepareConfigPage()">
+                reload
+              </button>
             </div>
+          </div>
+
+          <form class="row g-3" id="gp2ConfigSettings">
           </form>
         </div>
 
@@ -277,12 +444,12 @@ done</pre>
     </div>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"
-    integrity="sha384-ka7Sk0Gln4gmtz2MlQnikT1wXgYsOg+OMhuP+IlRH9sENBO0LRn5q+8nbTov4+1p"
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+    integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
     crossorigin="anonymous"></script>
 
-  <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="config.js?v=1.0.0"></script>
+  <script src="app.js?v=1.0.0"></script>
 
 </body>
 

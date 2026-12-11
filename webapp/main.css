@@ -51,3 +51,171 @@ main {
   position: sticky;
   top:0;
 }
+
+/* ------------------------------------------------------------------ themes
+ * light / dark: Bootstrap 5.3 color modes (data-bs-theme on <html>)
+ * astro: data-bs-theme="dark" + data-gp2-theme="astro": dim red on black,
+ *        no white or blue light, keeps the eyes dark adapted at night
+ */
+
+[data-gp2-theme="dark"] .sidebar-divider {
+  background-color: rgba(255, 255, 255, .08);
+}
+
+[data-gp2-theme="astro"] {
+  --astro-text: #b3261e;
+  --astro-text-strong: #d9352b;
+  --astro-muted: #7a1c16;
+  --astro-bg: #000000;
+  --astro-bg-2: #0c0000;
+  --astro-bg-3: #180000;
+  --astro-border: #3a0a08;
+  --astro-accent: #5c0e0a;
+
+  --bs-body-bg: var(--astro-bg);
+  --bs-body-bg-rgb: 0, 0, 0;
+  --bs-body-color: var(--astro-text);
+  --bs-body-color-rgb: 179, 38, 30;
+  --bs-emphasis-color: var(--astro-text-strong);
+  --bs-emphasis-color-rgb: 217, 53, 43;
+  --bs-heading-color: var(--astro-text-strong);
+  --bs-secondary-color: var(--astro-muted);
+  --bs-tertiary-color: var(--astro-muted);
+  --bs-secondary-bg: var(--astro-bg-3);
+  --bs-tertiary-bg: var(--astro-bg-2);
+  --bs-border-color: var(--astro-border);
+  --bs-border-color-translucent: rgba(179, 38, 30, .2);
+  --bs-link-color: var(--astro-text-strong);
+  --bs-link-color-rgb: 217, 53, 43;
+  --bs-link-hover-color: #f04438;
+  --bs-link-hover-color-rgb: 240, 68, 56;
+  --bs-code-color: var(--astro-text-strong);
+  --bs-primary: var(--astro-text);
+  --bs-primary-rgb: 179, 38, 30;
+  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23b3261e' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  color-scheme: dark;
+}
+
+/* sidebar and toast header (bg-dark / text-white) */
+[data-gp2-theme="astro"] .bg-dark {
+  background-color: var(--astro-bg-2) !important;
+}
+
+[data-gp2-theme="astro"] .text-white,
+[data-gp2-theme="astro"] .btn-sidebar,
+[data-gp2-theme="astro"] .btn-sidebar:hover,
+[data-gp2-theme="astro"] .btn-sidebar:focus {
+  color: var(--astro-text) !important;
+}
+
+[data-gp2-theme="astro"] .btn-sidebar:hover,
+[data-gp2-theme="astro"] .btn-sidebar:focus {
+  background-color: var(--astro-bg-3);
+}
+
+[data-gp2-theme="astro"] .nav-pills {
+  --bs-nav-pills-link-active-bg: var(--astro-accent);
+  --bs-nav-pills-link-active-color: var(--astro-text-strong);
+}
+
+[data-gp2-theme="astro"] .sidebar-divider {
+  background-color: var(--astro-border);
+}
+
+[data-gp2-theme="astro"] hr {
+  color: var(--astro-border);
+  opacity: 1;
+}
+
+/* all buttons look the same: dark red */
+[data-gp2-theme="astro"] .btn {
+  --bs-btn-color: var(--astro-text-strong);
+  --bs-btn-bg: var(--astro-bg-3);
+  --bs-btn-border-color: var(--astro-accent);
+  --bs-btn-hover-color: #f04438;
+  --bs-btn-hover-bg: #2a0503;
+  --bs-btn-hover-border-color: #7a1410;
+  --bs-btn-active-color: #f04438;
+  --bs-btn-active-bg: var(--astro-accent);
+  --bs-btn-active-border-color: #7a1410;
+  --bs-btn-disabled-color: var(--astro-muted);
+  --bs-btn-disabled-bg: var(--astro-bg-2);
+  --bs-btn-disabled-border-color: var(--astro-border);
+  --bs-btn-focus-shadow-rgb: 179, 38, 30;
+}
+
+/* form controls */
+[data-gp2-theme="astro"] .form-control,
+[data-gp2-theme="astro"] .form-select {
+  background-color: var(--astro-bg-2);
+  color: var(--astro-text-strong);
+}
+
+[data-gp2-theme="astro"] .form-control:disabled,
+[data-gp2-theme="astro"] .form-select:disabled,
+[data-gp2-theme="astro"] .form-control[readonly] {
+  background-color: var(--astro-bg-3);
+  color: var(--astro-text);
+}
+
+[data-gp2-theme="astro"] .form-control:focus,
+[data-gp2-theme="astro"] .form-select:focus,
+[data-gp2-theme="astro"] .form-check-input:focus {
+  border-color: #7a1410;
+  box-shadow: 0 0 0 .2rem rgba(179, 38, 30, .25);
+}
+
+[data-gp2-theme="astro"] .form-check-input {
+  background-color: var(--astro-bg-2);
+  border-color: var(--astro-accent);
+}
+
+[data-gp2-theme="astro"] .form-check-input:checked {
+  background-color: var(--astro-text);
+  border-color: var(--astro-text);
+}
+
+/* tables */
+[data-gp2-theme="astro"] .table {
+  --bs-table-color: var(--astro-text);
+  --bs-table-bg: var(--astro-bg);
+  --bs-table-border-color: var(--astro-border);
+  --bs-table-striped-color: var(--astro-text);
+  --bs-table-striped-bg: var(--astro-bg-2);
+}
+
+[data-gp2-theme="astro"] .table-dark {
+  --bs-table-color: var(--astro-text-strong);
+  --bs-table-bg: var(--astro-bg-3);
+  --bs-table-border-color: var(--astro-border);
+}
+
+/* cards, progress, toast */
+[data-gp2-theme="astro"] .card {
+  --bs-card-bg: var(--astro-bg-2);
+  --bs-card-border-color: var(--astro-border);
+  --bs-card-cap-bg: var(--astro-bg-3);
+}
+
+[data-gp2-theme="astro"] .progress {
+  --bs-progress-bg: var(--astro-bg-3);
+  --bs-progress-bar-bg: var(--astro-accent);
+  --bs-progress-bar-color: var(--astro-text-strong);
+}
+
+[data-gp2-theme="astro"] .toast {
+  --bs-toast-bg: var(--astro-bg-2);
+  --bs-toast-color: var(--astro-text);
+  --bs-toast-border-color: var(--astro-border);
+  --bs-toast-header-bg: var(--astro-bg-3);
+  --bs-toast-header-color: var(--astro-text);
+}
+
+[data-gp2-theme="astro"] .btn-close {
+  filter: invert(18%) sepia(90%) saturate(3000%) hue-rotate(350deg) brightness(.7);
+}
+
+/* camera images (live preview): only dim red light */
+[data-gp2-theme="astro"] img {
+  filter: grayscale(1) sepia(1) saturate(8) hue-rotate(-45deg) brightness(.5);
+}

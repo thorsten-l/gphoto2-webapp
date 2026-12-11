@@ -2,9 +2,11 @@
 
 This is a sample WebApp to demonstrate the usage of the `gphoto-webapi` server only.
 
+Version 1.0.0 (for gphoto2-webapi server 1.0.0)
+
 [gphoto2 + ghoto2-webapi repository](https://github.com/thorsten-l/gphoto2)
 
-July 2022, Thorsten Ludewig (t.ludewig@gmail.com)
+2022-2026, Thorsten Ludewig (t.ludewig@gmail.com)
 
 ## screenshots
 
