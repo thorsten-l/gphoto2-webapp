@@ -2,7 +2,7 @@
 
 This is a sample WebApp to demonstrate the usage of the `gphoto-webapi` server only.
 
-Version 1.0.0 (for gphoto2-webapi server 1.0.0)
+Version 1.0.2 (for gphoto2-webapi server 1.0.2)
 
 [gphoto2 + ghoto2-webapi repository](https://github.com/thorsten-l/gphoto2)
 

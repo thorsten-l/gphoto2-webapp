@@ -1,5 +1,5 @@
 // version of this web app (also used as ?v= cache buster in index.html)
-const GP2_WEBAPP_VERSION = "1.0.0";
+const GP2_WEBAPP_VERSION = "1.0.2";
 
 var toastTrigger = document.getElementById('liveToastBtn')
 var toastLiveExample = document.getElementById('liveToast')
@@ -392,10 +392,92 @@ function gp2FileExif() {
   });
 }
 
-function gp2ShowPreview() {
-  console.log("gp2ShowPreview");
-  document.getElementById("previewImage").src=gphoto2_webapi_url+"/api/show-preview";
+// preview page
+//   live:     motion JPEG stream (/api/capture-movie), mirror up (live view)
+//   snapshot: freeze the current frame, end the stream and the live view
+//             (/api/preview/stop, mirror down); only "live" starts it again
+let gp2PreviewState = "live";
+
+function gp2PreviewStatus(text) {
+  document.getElementById("gp2PreviewMode").textContent = text;
 }
+
+function gp2PreviewStreaming() {
+  const src = document.getElementById("previewImage").getAttribute("src") || "";
+  return src.indexOf("/api/capture-movie") >= 0;
+}
+
+// called when the preview page is opened: resume the last mode
+function gp2OpenPreviewPage() {
+  if (gp2PreviewState === "live" && !gp2PreviewStreaming()) {
+    gp2PreviewLive();
+  }
+}
+
+function gp2PreviewLive() {
+  console.log("gp2PreviewLive");
+  gp2PreviewState = "live";
+  const img = document.getElementById("previewImage");
+  img.crossOrigin = "anonymous"; // allows copying a frame for the snapshot
+  // unique URL: the browser must open a new stream
+  img.src = gphoto2_webapi_url + "/api/capture-movie?t=" + Date.now();
+  gp2PreviewStatus("live stream");
+}
+
+// end the stream(s) and the live view on the server (mirror down)
+function gp2PreviewStopServer() {
+  return fetch(gphoto2_webapi_url + "/api/preview/stop").then((resp) => resp.json());
+}
+
+async function gp2PreviewSnapshot() {
+  console.log("gp2PreviewSnapshot");
+  gp2PreviewState = "snapshot";
+  const img = document.getElementById("previewImage");
+
+  if (gp2PreviewStreaming() && img.complete && img.naturalWidth > 0) {
+    // freeze the frame that is shown right now
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      canvas.getContext("2d").drawImage(img, 0, 0);
+      img.src = canvas.toDataURL("image/jpeg", 0.92); // also closes the stream connection
+    } catch (e) {
+      console.log("could not copy the frame: " + e);
+      img.removeAttribute("src");
+    }
+  } else {
+    // no stream running: take one live view image
+    await new Promise((resolve) => {
+      img.onload = img.onerror = () => { img.onload = img.onerror = null; resolve(); };
+      img.src = gphoto2_webapi_url + "/api/show-preview?t=" + Date.now();
+    });
+  }
+
+  try {
+    const data = await gp2PreviewStopServer();
+    gp2PreviewStatus("snapshot " + new Date().toLocaleTimeString() +
+      (data.return_code == 0 ? " · mirror down" : " · could not end live view (return_code " + data.return_code + ")"));
+  } catch (e) {
+    gp2PreviewStatus("snapshot · could not end live view: " + e);
+  }
+}
+
+// leaving the preview page: end the stream and put the mirror down
+function gp2StopPreview() {
+  if (gp2PreviewStreaming()) {
+    console.log("gp2StopPreview");
+    document.getElementById("previewImage").removeAttribute("src"); // closes the stream connection
+    gp2PreviewStatus("");
+    gp2PreviewStopServer().catch(() => {});
+  }
+}
+
+document.querySelectorAll('#v-pills-tab button[data-bs-toggle="pill"]').forEach((tab) => {
+  tab.addEventListener("shown.bs.tab", function (event) {
+    if (event.target.id !== "v-pills-preview-tab") gp2StopPreview();
+  });
+});
 
 
 // position of the mode dial (read-only, set on the camera body)
