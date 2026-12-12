@@ -2,7 +2,7 @@
 
 This is a sample WebApp to demonstrate the usage of the `gphoto-webapi` server only.
 
-Version 1.2.0 (for gphoto2-webapi server 1.2.0). Changes: [CHANGELOG.md](CHANGELOG.md)
+Version 1.2.0 (for gphoto2-webapi server 1.2.0 or newer). Changes: [CHANGELOG.md](CHANGELOG.md)
 
 Static HTML/JavaScript (Bootstrap 5.3), no build step. Set the server URL
 `gphoto2_webapi_url` in `webapp/config.js`. Pages:
