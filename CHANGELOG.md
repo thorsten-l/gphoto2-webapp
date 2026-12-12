@@ -1,9 +1,9 @@
-# Changelog - gphoto2-web-app
+# Changelog - gphoto2-webapp
 
 All notable changes of the web app (`GP2_WEBAPP_VERSION` in
 `webapp/app.js`, also used as `?v=` cache buster in `webapp/index.html`).
 The server changes are in the
-[server changelog](https://github.com/thorsten-l/gphoto2/blob/master/CHANGELOG_WEBAPI_SERVER.md).
+[server changelog](https://github.com/thorsten-l/gphoto2-webapi/blob/master/CHANGELOG_WEBAPI_SERVER.md).
 
 ## 1.2.0 - 2026-12-12
 

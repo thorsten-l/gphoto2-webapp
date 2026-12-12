@@ -19,7 +19,7 @@ Static HTML/JavaScript (Bootstrap 5.3), no build step. Set the server URL
 - **preview**: live stream with selectable frame rate, snapshot (mirror down)
 - **shutdown**
 
-[gphoto2 + ghoto2-webapi repository](https://github.com/thorsten-l/gphoto2)
+[gphoto2 + ghoto2-webapi repository](https://github.com/thorsten-l/gphoto2-webapi)
 
 2022-2026, Thorsten Ludewig (t.ludewig@gmail.com)
 
