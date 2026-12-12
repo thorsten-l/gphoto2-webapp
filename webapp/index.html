@@ -17,8 +17,8 @@
   <title>GPhoto2WebApp</title>
   <!-- ?v=...: version of the web app (GP2_WEBAPP_VERSION in app.js); change it on every change of
        favicon/main.css/config.js/app.js, so browsers load the new files -->
-  <link rel="icon" href="favicon.ico?v=1.0.2" sizes="16x16 32x32 48x48 64x64">
-  <link href="main.css?v=1.0.2" rel="stylesheet">
+  <link rel="icon" href="favicon.ico?v=1.2.0" sizes="16x16 32x32 48x48 64x64">
+  <link href="main.css?v=1.2.0" rel="stylesheet">
 </head>
 
 <body>
@@ -84,6 +84,17 @@
                 <label class="btn btn-outline-primary" for="gp2ThemeAstro">Astro</label>
               </div>
               <div class="form-text">Astro: dim red on black, keeps your eyes dark adapted at night.</div>
+            </div>
+          </div>
+
+          <div class="card mb-4" style="max-width: 36em">
+            <div class="card-body">
+              <div class="form-label"><strong>Server login</strong></div>
+              <p class="mb-2" id="gp2AuthStatus">&ndash;</p>
+              <button type="button" class="btn btn-primary" onclick="gp2ShowLogin()">login</button>
+              <button type="button" class="btn btn-secondary" id="gp2LogoutButton" onclick="gp2Logout()">logout</button>
+              <div class="form-text">Needed only if the server runs with <code>--auth-enabled</code>.
+                The session token is kept in this browser tab until the server restarts.</div>
             </div>
           </div>
 
@@ -330,8 +341,8 @@
               <button type="button" class="btn btn-success" id="gp2SeqStartButton" onclick="gp2SeqStart()">Start</button>
               <button type="button" class="btn btn-danger" id="gp2SeqAbortButton" onclick="gp2SeqAbort()" disabled>Abort</button>
               <div class="form-text">
-                The sequence runs in this browser window: keep it open. Abort stops during a pause at once,
-                during an exposure after the current image.
+                The sequence runs on the server: this page may be closed and opened again.
+                Abort stops during a pause at once, during an exposure after the current image.
               </div>
             </div>
           </form>
@@ -381,10 +392,19 @@
           <p>
             <button type="button" class="btn btn-primary" id="gp2PreviewLiveButton" onclick="gp2PreviewLive()">live</button>
             <button type="button" class="btn btn-primary" id="gp2PreviewSnapshotButton" onclick="gp2PreviewSnapshot()">snapshot</button>
+            <select class="form-select d-inline-block w-auto ms-2" id="gp2PreviewFps" title="max. frames per second"
+              onchange="gp2PreviewFpsChanged()">
+              <option value="5">5 fps</option>
+              <option value="10">10 fps</option>
+              <option value="15">15 fps</option>
+              <option value="30">30 fps</option>
+              <option value="0">max fps</option>
+            </select>
             <span class="ms-2" id="gp2PreviewMode"></span>
           </p>
           <img id="previewImage" class="img-fluid" style="max-width: 1056px" src="" alt="" />
-          <div class="form-text">Snapshot and leaving this page end the live stream and put the mirror down.</div>
+          <div class="form-text">Snapshot and leaving this page end the live stream and put the mirror down.
+            Fewer frames per second need less bandwidth (WLAN, Raspberry Pi).</div>
         </div>
 
         <!--
@@ -450,12 +470,40 @@ done</pre>
     </div>
   </main>
 
+  <!--
+  Login (server with --auth-enabled)
+-->
+  <div class="modal fade" id="gp2LoginModal" tabindex="-1" aria-labelledby="gp2LoginTitle" aria-hidden="true">
+    <div class="modal-dialog">
+      <form class="modal-content" onsubmit="gp2Login(); return false;">
+        <div class="modal-header">
+          <h5 class="modal-title" id="gp2LoginTitle">gphoto2-webapi login</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label for="gp2LoginUser" class="form-label">User</label>
+            <input type="text" class="form-control" id="gp2LoginUser" autocomplete="username">
+          </div>
+          <div class="mb-3">
+            <label for="gp2LoginPassword" class="form-label">Password</label>
+            <input type="password" class="form-control" id="gp2LoginPassword" autocomplete="current-password">
+          </div>
+          <div class="text-danger" id="gp2LoginError"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary">login</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
     integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
     crossorigin="anonymous"></script>
 
-  <script src="config.js?v=1.0.2"></script>
-  <script src="app.js?v=1.0.2"></script>
+  <script src="config.js?v=1.2.0"></script>
+  <script src="app.js?v=1.2.0"></script>
 
 </body>
 

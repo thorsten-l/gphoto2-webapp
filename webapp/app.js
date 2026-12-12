@@ -1,10 +1,96 @@
 // version of this web app (also used as ?v= cache buster in index.html)
-const GP2_WEBAPP_VERSION = "1.0.2";
+const GP2_WEBAPP_VERSION = "1.2.0";
 
 var toastTrigger = document.getElementById('liveToastBtn')
 var toastLiveExample = document.getElementById('liveToast')
 var toastMessage = document.getElementById('toastMessage')
 var lastJpegImagePath = "";
+
+
+// ---------------------------------------------------------- authentication
+//
+// A server started with --auth-enabled answers /api calls without valid
+// credentials with 401. The login dialog asks for user and password once,
+// gets a session token (/api/auth/token, HTTP Basic auth) and keeps it in
+// sessionStorage (this tab, until the server restarts). fetch() calls send
+// it as "Authorization: Bearer"; <img src> and links can not send headers,
+// they get it as ?token= (gp2Url).
+
+let gp2Token = sessionStorage.getItem("gp2Token") || "";
+
+// URL of an API call for <img src> / <a href>
+function gp2Url(path) {
+  if (!gp2Token) return gphoto2_webapi_url + path;
+  return gphoto2_webapi_url + path + (path.indexOf("?") >= 0 ? "&" : "?") + "token=" + encodeURIComponent(gp2Token);
+}
+
+// fetch() of an API call; on 401 the login dialog opens
+function gp2Fetch(path) {
+  const options = gp2Token ? { headers: { "Authorization": "Bearer " + gp2Token } } : {};
+  return fetch(gphoto2_webapi_url + path, options).then((resp) => {
+    if (resp.status === 401) {
+      gp2SetToken("");
+      gp2ShowLogin();
+      throw new Error("login required");
+    }
+    return resp;
+  });
+}
+
+function gp2SetToken(token) {
+  gp2Token = token;
+  if (token) sessionStorage.setItem("gp2Token", token);
+  else sessionStorage.removeItem("gp2Token");
+  gp2UpdateAuthStatus();
+}
+
+function gp2UpdateAuthStatus() {
+  const status = document.getElementById("gp2AuthStatus");
+  if (status) status.textContent = gp2Token ? "logged in (session token)" : "not logged in";
+  const logout = document.getElementById("gp2LogoutButton");
+  if (logout) logout.disabled = !gp2Token;
+}
+
+function gp2ShowLogin() {
+  document.getElementById("gp2LoginError").textContent = "";
+  bootstrap.Modal.getOrCreateInstance(document.getElementById("gp2LoginModal")).show();
+}
+
+// base64 of a UTF-8 string (btoa only takes Latin-1)
+function gp2Base64(text) {
+  let binary = "";
+  new TextEncoder().encode(text).forEach((b) => { binary += String.fromCharCode(b); });
+  return btoa(binary);
+}
+
+async function gp2Login() {
+  const user = document.getElementById("gp2LoginUser").value;
+  const password = document.getElementById("gp2LoginPassword").value;
+  const error = document.getElementById("gp2LoginError");
+  error.textContent = "";
+  try {
+    const resp = await fetch(gphoto2_webapi_url + "/api/auth/token",
+      { headers: { "Authorization": "Basic " + gp2Base64(user + ":" + password) } });
+    if (resp.status === 401) {
+      error.textContent = "wrong user or password";
+      return;
+    }
+    const data = await resp.json();
+    document.getElementById("gp2LoginPassword").value = "";
+    gp2SetToken(data.auth_enabled ? data.token : "");
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("gp2LoginModal")).hide();
+    gp2ShowToast(data.auth_enabled ? "logged in" : "the server needs no login");
+  } catch (e) {
+    error.textContent = "server not reachable: " + e.message;
+  }
+}
+
+function gp2Logout() {
+  gp2SetToken("");
+  gp2ShowToast("logged out");
+}
+
+gp2UpdateAuthStatus();
 
 function clearTbody(elementId) {
   const curTbody = document.getElementById(elementId)
@@ -28,9 +114,9 @@ function setGlobalJpegPath(images, extraValues) {
       captureFilePath.value = lastJpegImagePath;
       document.getElementById('gp2FileExifButton').disabled = false;
       gp2FileGetButton.classList.remove('disabled');
-      gp2FileGetButton.href = gphoto2_webapi_url + "/api/file/get" + lastJpegImagePath;
+      gp2FileGetButton.href = gp2Url("/api/file/get" + lastJpegImagePath);
       gp2FileDownloadButton.classList.remove('disabled');
-      gp2FileDownloadButton.href = gphoto2_webapi_url + "/api/file/download" + lastJpegImagePath;
+      gp2FileDownloadButton.href = gp2Url("/api/file/download" + lastJpegImagePath);
     }
   })
 
@@ -79,8 +165,8 @@ function gp2ShowPhotoSummary(path, extraValues) {
   const container = document.getElementById("gp2PhotoSummaryValues");
 
   Promise.all([
-    fetch(gphoto2_webapi_url + "/api/file/exif" + path).then((resp) => resp.json()),
-    fetch(gphoto2_webapi_url + "/api/config/get/main/status/lensname").then((resp) => resp.json())
+    gp2Fetch("/api/file/exif" + path).then((resp) => resp.json()),
+    gp2Fetch("/api/config/get/main/status/lensname").then((resp) => resp.json())
       .catch(() => ({}))
   ]).then(function ([exif, lens]) {
     container.innerHTML = "";
@@ -115,7 +201,7 @@ function gp2AutoDetect() {
   const tbody = clearTbody("gp2AutoDetectTableBody");
   var counter = 1;
 
-  fetch(gphoto2_webapi_url + "/api/auto-detect").then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/auto-detect").then((resp) => resp.json()).then(function (data) {
     if (data.return_code == 0) {
       data.result.forEach(element => {
         var row = tbody.insertRow();
@@ -141,7 +227,7 @@ function gp2Version() {
   own.insertCell(1).innerHTML = GP2_WEBAPP_VERSION;
   own.insertCell(2).innerHTML = "Bootstrap " + (window.bootstrap ? bootstrap.Tooltip.VERSION : "-");
 
-  fetch(gphoto2_webapi_url + "/api/version").then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/version").then((resp) => resp.json()).then(function (data) {
     data.result.forEach(element => {
       var row = tbody.insertRow();
       row.insertCell(0).innerHTML = element.name;
@@ -157,7 +243,7 @@ function gp2TriggerCapture() {
   var loading = document.getElementById("gp2TriggerCaptureLoading");
   loading.style = "display: inline-block";
   button.disabled = true;
-  fetch(gphoto2_webapi_url + "/api/trigger-capture").then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/trigger-capture").then((resp) => resp.json()).then(function (data) {
     button.disabled = false;
     loading.style = "display: none";
     if (data.return_code == 0) {
@@ -179,7 +265,7 @@ function gp2TriggerCapture() {
 
 function gp2Shutdown() {
   console.log("gp2Shutdown");
-  fetch(gphoto2_webapi_url + "/api/server/shutdown").then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/server/shutdown").then((resp) => resp.json()).then(function (data) {
     if (data.return_code == 0) {
       var toast = new bootstrap.Toast(toastLiveExample);
       toastMessage.innerHTML = "Server shutdown succeed!";
@@ -199,7 +285,7 @@ function gp2CaptureImage() {
   var loading = document.getElementById("gp2CaptureImageLoading");
   loading.style = "display: inline-block";
   button.disabled = true;
-  fetch(gphoto2_webapi_url + "/api/capture-image").then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/capture-image").then((resp) => resp.json()).then(function (data) {
     button.disabled = false;
     loading.style = "display: none";
     if (data.return_code == 0) {
@@ -251,7 +337,7 @@ function gp2ShutterPress(mode) {
   const previous = document.getElementById("gp2ShutterReleaseButton").disabled ? "released" : "half";
   gp2SetShutterUi("busy");
 
-  fetch(gphoto2_webapi_url + "/api/shutter/" + mode + "-press").then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/shutter/" + mode + "-press").then((resp) => resp.json()).then(function (data) {
     if (data.return_code == 0) {
       gp2SetShutterUi(mode);
     }
@@ -279,7 +365,7 @@ function gp2ShutterRelease() {
     gp2SetShutterUi("released");
   }
 
-  fetch(gphoto2_webapi_url + "/api/shutter/release").then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/shutter/release").then((resp) => resp.json()).then(function (data) {
     done();
     if (data.return_code == 0) {
       if (data.released_from !== "half") {
@@ -299,7 +385,7 @@ function gp2ShutterRelease() {
 
 // after a page reload: show the shutter state of the server
 function gp2SyncShutterState() {
-  fetch(gphoto2_webapi_url + "/api/shutter/state").then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/shutter/state").then((resp) => resp.json()).then(function (data) {
     if (data.return_code == 0 && data.state) {
       gp2SetShutterUi(data.state);
     }
@@ -333,7 +419,7 @@ function gp2CaptureBulb() {
     text.innerHTML = "long exposure";
   }
 
-  fetch(gphoto2_webapi_url + "/api/capture-bulb?seconds=" + seconds)
+  gp2Fetch("/api/capture-bulb?seconds=" + seconds)
     .then((resp) => resp.json()).then(function (data) {
       done();
       if (data.return_code == 0) {
@@ -360,7 +446,7 @@ function gp2CaptureImageDownload() {
   var loading = document.getElementById("gp2CaptureImageDownloadLoading");
   loading.style = "display: inline-block";
   button.disabled = true;
-  fetch(gphoto2_webapi_url + "/api/capture-image-download").then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/capture-image-download").then((resp) => resp.json()).then(function (data) {
     button.disabled = false;
     loading.style = "display: none";
     if (data.return_code == 0) {
@@ -381,7 +467,7 @@ function gp2FileExif() {
   console.log("gp2FileExif");
   const tbody = clearTbody("gp2ExifTableBody");
 
-  fetch(gphoto2_webapi_url + "/api/file/exif" + lastJpegImagePath).then((resp) => resp.json()).then(function (data) {
+  gp2Fetch("/api/file/exif" + lastJpegImagePath).then((resp) => resp.json()).then(function (data) {
     Object.entries(data).forEach(
       ([k, v]) => {
         var row = tbody.insertRow();
@@ -420,13 +506,20 @@ function gp2PreviewLive() {
   const img = document.getElementById("previewImage");
   img.crossOrigin = "anonymous"; // allows copying a frame for the snapshot
   // unique URL: the browser must open a new stream
-  img.src = gphoto2_webapi_url + "/api/capture-movie?t=" + Date.now();
-  gp2PreviewStatus("live stream");
+  const fps = document.getElementById("gp2PreviewFps").value;
+  img.src = gp2Url("/api/capture-movie?fps=" + fps + "&t=" + Date.now());
+  gp2PreviewStatus("live stream" + (fps > 0 ? " · max " + fps + " fps" : ""));
 }
+
+function gp2PreviewFpsChanged() {
+  localStorage.setItem("gp2PreviewFps", document.getElementById("gp2PreviewFps").value);
+  if (gp2PreviewStreaming()) gp2PreviewLive(); // new stream with the new rate
+}
+document.getElementById("gp2PreviewFps").value = localStorage.getItem("gp2PreviewFps") || "10";
 
 // end the stream(s) and the live view on the server (mirror down)
 function gp2PreviewStopServer() {
-  return fetch(gphoto2_webapi_url + "/api/preview/stop").then((resp) => resp.json());
+  return gp2Fetch("/api/preview/stop").then((resp) => resp.json());
 }
 
 async function gp2PreviewSnapshot() {
@@ -450,7 +543,7 @@ async function gp2PreviewSnapshot() {
     // no stream running: take one live view image
     await new Promise((resolve) => {
       img.onload = img.onerror = () => { img.onload = img.onerror = null; resolve(); };
-      img.src = gphoto2_webapi_url + "/api/show-preview?t=" + Date.now();
+      img.src = gp2Url("/api/show-preview?t=" + Date.now());
     });
   }
 
@@ -506,7 +599,7 @@ function gp2ShowToast(message) {
 
 // set a MENU/RADIO config value by its choice index
 function gp2SetConfigIndex(configPath, index, successMessage) {
-  fetch(gphoto2_webapi_url + "/api/config/set-index" + configPath + "?i=" + index)
+  gp2Fetch("/api/config/set-index" + configPath + "?i=" + index)
     .then((resp) => resp.json()).then(function (data) {
       if (data.return_code == 0) {
         gp2ShowToast(successMessage);
@@ -517,51 +610,58 @@ function gp2SetConfigIndex(configPath, index, successMessage) {
     });
 }
 
-// fill a <select> with the choices of a MENU/RADIO config value.
-// Settings the current mode does not allow to change (only one choice,
-// e.g. Av in P mode) are disabled.
-// returns a promise with the config data
-function gp2LoadConfigSelect(configPath, selectId, labelId) {
-  return fetch(gphoto2_webapi_url + "/api/config/get" + configPath)
+// several config values in one request (/api/config/get-multi);
+// returns a promise with an object path -> config data
+function gp2LoadConfigValues(paths) {
+  return gp2Fetch("/api/config/get-multi?paths=" + encodeURIComponent(paths.join(",")))
     .then((resp) => resp.json()).then(function (data) {
-      const select = document.getElementById(selectId);
-      select.innerHTML = "";
-
-      if (data.return_code != 0 || !data.choice) {
-        select.disabled = true;
-        return data;
-      }
-
-      document.getElementById(labelId).innerHTML = data.label;
-
-      data.choice.forEach((c) => {
-        const option = document.createElement("option");
-        option.text = c.value;
-        option.value = c.index;
-        option.selected = (c.value === data.current);
-        select.add(option);
-      });
-
-      select.disabled = data.readonly || data.choice.length < 2;
-      return data;
+      const values = {};
+      (data.results || []).forEach((r) => { values[r.path] = r; });
+      return values;
     });
 }
 
-function gp2LoadModeWheel() {
-  const value = document.getElementById("gp2ModeWheel");
-  value.innerHTML = "&ndash;";
-  fetch(gphoto2_webapi_url + "/api/config/get" + GP2_CONFIG_MODE_WHEEL)
-    .then((resp) => resp.json()).then(function (data) {
-      if (data.return_code == 0) {
-        document.getElementById("labelModeWheel").innerHTML = "Camera Mode Wheel (" + data.label + ")";
-        value.innerHTML = data.current;
-      }
-    });
+// fill a <select> with the choices of a MENU/RADIO config value
+// (data of config/get or one result of config/get-multi).
+// Settings the current mode does not allow to change (only one choice,
+// e.g. Av in P mode) are disabled. Returns the data.
+function gp2FillConfigSelect(data, selectId, labelId) {
+  data = data || { return_code: -1 };
+  const select = document.getElementById(selectId);
+  select.innerHTML = "";
+
+  if (data.return_code != 0 || !data.choice) {
+    select.disabled = true;
+    return data;
+  }
+
+  document.getElementById(labelId).innerHTML = data.label;
+
+  data.choice.forEach((c) => {
+    const option = document.createElement("option");
+    option.text = c.value;
+    option.value = c.index;
+    option.selected = (c.value === data.current);
+    select.add(option);
+  });
+
+  select.disabled = data.readonly || data.choice.length < 2;
+  return data;
+}
+
+function gp2ShowModeWheel(data, valueId, labelId) {
+  const value = document.getElementById(valueId);
+  if (data && data.return_code == 0) {
+    if (labelId) document.getElementById(labelId).innerHTML = "Camera Mode Wheel (" + data.label + ")";
+    value.innerHTML = data.current;
+  } else {
+    value.innerHTML = "&ndash;";
+  }
 }
 
 function gp2PrepareConfigPage() {
   console.log("gp2PrepareConfigPage");
-  gp2LoadModeWheel();
+  document.getElementById("gp2ModeWheel").innerHTML = "&ndash;";
 
   const form = document.getElementById("gp2ConfigSettings");
   form.innerHTML = "";
@@ -589,23 +689,34 @@ function gp2PrepareConfigPage() {
     col.appendChild(label);
     col.appendChild(select);
     form.appendChild(col);
-
-    gp2LoadConfigSelect(setting.path, selectId, labelId);
   });
+
+  // mode wheel and all settings in one request
+  gp2LoadConfigValues([GP2_CONFIG_MODE_WHEEL].concat(GP2_CONFIG_SETTINGS.map((x) => x.path)))
+    .then(function (values) {
+      gp2ShowModeWheel(values[GP2_CONFIG_MODE_WHEEL], "gp2ModeWheel", "labelModeWheel");
+      GP2_CONFIG_SETTINGS.forEach((setting, i) => {
+        gp2FillConfigSelect(values[setting.path], "gp2ConfigSelect" + i, "gp2ConfigLabel" + i);
+      });
+    })
+    .catch((err) => console.log("config: " + err.message));
 }
 
 
 // ---------------------------------------------------------------- sequence
 //
-// Image sequence, controlled from the browser: apply Tv (or Bulb), Av and
-// ISO once, then capture <count> images with <pause> seconds in between.
-// Abort stops at once during a pause, during an exposure after the image.
+// Image sequence: the page applies Tv (or Bulb), Av and ISO once, then the
+// server takes <count> images with <pause> seconds in between
+// (/api/sequence/start) - it keeps running if this page is closed.
+// The page polls /api/sequence/status; abort (/api/sequence/stop) stops at
+// once during a pause, during an exposure after the image.
 
 const GP2_SEQ_TV = "/main/capturesettings/shutterspeed";
 const GP2_SEQ_AV = "/main/capturesettings/aperture";
 const GP2_SEQ_ISO = "/main/imgsettings/iso";
+const GP2_SEQ_POLL_MS = 1000;
 
-let gp2Seq = { running: false, abort: false, bulbIndex: -1 };
+let gp2Seq = { running: false, bulbIndex: -1, timer: null, rows: 0, startedAt: 0, tvText: "" };
 
 // Tv values are numbers ("30", "0.3", "1/4000"); the only other entry
 // (besides "auto") is Bulb, whose label is localized (e.g. "Langzeitbelichtung")
@@ -617,32 +728,34 @@ function gp2PrepareSequencePage() {
   console.log("gp2PrepareSequencePage");
   if (gp2Seq.running) return; // keep the values of the running sequence
 
-  fetch(gphoto2_webapi_url + "/api/config/get" + GP2_CONFIG_MODE_WHEEL)
-    .then((resp) => resp.json()).then(function (data) {
-      document.getElementById("gp2SeqModeWheel").innerHTML = data.return_code == 0 ? data.current : "&ndash;";
-    });
+  gp2LoadConfigValues([GP2_CONFIG_MODE_WHEEL, GP2_SEQ_TV, GP2_SEQ_AV, GP2_SEQ_ISO])
+    .then(function (values) {
+      gp2ShowModeWheel(values[GP2_CONFIG_MODE_WHEEL], "gp2SeqModeWheel", null);
 
-  gp2LoadConfigSelect(GP2_SEQ_TV, "gp2SeqTv", "gp2SeqTvLabel").then(function (data) {
-    // Bulb is chosen with the radio button, not in the Tv list
-    gp2Seq.bulbIndex = -1;
-    const select = document.getElementById("gp2SeqTv");
-    let currentIsBulb = false;
-    (data.choice || []).forEach((c) => {
-      if (gp2SeqIsBulbChoice(c.value)) {
-        gp2Seq.bulbIndex = c.index;
-        currentIsBulb = (c.value === data.current);
-        const option = select.querySelector("option[value='" + c.index + "']");
-        if (option) option.remove();
+      const data = gp2FillConfigSelect(values[GP2_SEQ_TV], "gp2SeqTv", "gp2SeqTvLabel");
+      // Bulb is chosen with the radio button, not in the Tv list
+      gp2Seq.bulbIndex = -1;
+      const select = document.getElementById("gp2SeqTv");
+      let currentIsBulb = false;
+      (data.choice || []).forEach((c) => {
+        if (gp2SeqIsBulbChoice(c.value)) {
+          gp2Seq.bulbIndex = c.index;
+          currentIsBulb = (c.value === data.current);
+          const option = select.querySelector("option[value='" + c.index + "']");
+          if (option) option.remove();
+        }
+      });
+      if (currentIsBulb) {
+        document.getElementById("gp2SeqExposureBulb").checked = true;
       }
-    });
-    if (currentIsBulb) {
-      document.getElementById("gp2SeqExposureBulb").checked = true;
-    }
-    select.disabled = data.readonly || select.options.length < 2;
-    gp2SeqUpdateExposureUi();
-  });
-  gp2LoadConfigSelect(GP2_SEQ_AV, "gp2SeqAv", "gp2SeqAvLabel");
-  gp2LoadConfigSelect(GP2_SEQ_ISO, "gp2SeqIso", "gp2SeqIsoLabel");
+      select.disabled = data.readonly || select.options.length < 2;
+      gp2SeqUpdateExposureUi();
+
+      gp2FillConfigSelect(values[GP2_SEQ_AV], "gp2SeqAv", "gp2SeqAvLabel");
+      gp2FillConfigSelect(values[GP2_SEQ_ISO], "gp2SeqIso", "gp2SeqIsoLabel");
+    })
+    .then(() => gp2SeqPoll(true)) // a sequence started before (e.g. other browser)?
+    .catch((err) => console.log("sequence: " + err.message));
 }
 
 function gp2SeqIsBulb() {
@@ -655,6 +768,8 @@ function gp2SeqUpdateExposureUi() {
 }
 
 function gp2SeqSetRunningUi(running) {
+  if (running === gp2Seq.running) return;
+  gp2Seq.running = running;
   document.querySelectorAll("#gp2SeqForm input, #gp2SeqForm select").forEach((e) => {
     if (running) {
       e.dataset.wasDisabled = e.disabled ? "1" : "";
@@ -678,21 +793,23 @@ function gp2SeqProgress(done, count) {
   bar.innerHTML = done + " / " + count;
 }
 
-function gp2SeqLogRow(nr, started, images, exposure, result) {
+// one row of the image table; files = paths on the camera
+function gp2SeqLogRow(nr, started, files, exposure, result) {
   const row = document.getElementById("gp2SeqLog").insertRow();
   row.insertCell(0).textContent = nr;
   row.insertCell(1).textContent = started.toLocaleTimeString();
-  const files = row.insertCell(2);
-  (images || []).forEach((img, i) => {
-    if (i > 0) files.appendChild(document.createTextNode(", "));
-    if (img.info.path.toUpperCase().endsWith(".JPG")) {
+  const cell = row.insertCell(2);
+  (files || []).forEach((path, i) => {
+    const name = path.substring(path.lastIndexOf("/") + 1);
+    if (i > 0) cell.appendChild(document.createTextNode(", "));
+    if (path.toUpperCase().endsWith(".JPG")) {
       const a = document.createElement("a");
-      a.href = gphoto2_webapi_url + "/api/file/get" + img.info.path;
+      a.href = gp2Url("/api/file/get" + path);
       a.target = "_blank";
-      a.textContent = img.info.name;
-      files.appendChild(a);
+      a.textContent = name;
+      cell.appendChild(a);
     } else {
-      files.appendChild(document.createTextNode(img.info.name));
+      cell.appendChild(document.createTextNode(name));
     }
   });
   row.insertCell(3).textContent = exposure;
@@ -700,7 +817,7 @@ function gp2SeqLogRow(nr, started, images, exposure, result) {
 }
 
 async function gp2SeqGetJson(url) {
-  const resp = await fetch(gphoto2_webapi_url + url);
+  const resp = await gp2Fetch(url);
   return resp.json();
 }
 
@@ -711,21 +828,82 @@ async function gp2SeqSetIndex(path, index, name) {
   }
 }
 
-// wait, abortable; shows a countdown
-async function gp2SeqPause(seconds, nextNr, count) {
-  const end = Date.now() + seconds * 1000;
-  while (!gp2Seq.abort && Date.now() < end) {
-    const left = Math.ceil((end - Date.now()) / 1000);
-    gp2SeqStatus("pause &middot; image " + nextNr + " / " + count + " in " + left + " s");
-    await new Promise((r) => setTimeout(r, 200));
+function gp2SeqAbort() {
+  console.log("gp2SeqAbort");
+  document.getElementById("gp2SeqAbortButton").disabled = true;
+  gp2SeqStatus(document.getElementById("gp2SeqStatus").innerHTML + " &middot; <strong>aborting&hellip;</strong>");
+  gp2SeqGetJson("/api/sequence/stop").then((s) => gp2SeqShow(s)).catch((e) => gp2ShowToast("abort failed: " + e.message));
+}
+
+// show a /api/sequence/status answer
+function gp2SeqShow(s) {
+  if (s.count === 0) return; // no sequence since the server started
+
+  if (gp2Seq.startedAt === 0 || gp2Seq.rows > s.shots.length) {
+    // first status of this sequence (or of a new one)
+    gp2Seq.startedAt = Date.now() - s.elapsed_ms;
+    gp2Seq.rows = 0;
+    document.getElementById("gp2SeqLog").innerHTML = "";
+  }
+  for (; gp2Seq.rows < s.shots.length; gp2Seq.rows++) {
+    const shot = s.shots[gp2Seq.rows];
+    const tv = document.getElementById("gp2SeqTv");
+    const exposure = shot.exposure_ms >= 0 ? (shot.exposure_ms / 1000).toFixed(2) + " s (bulb)"
+      : (gp2Seq.tvText || (tv.selectedOptions[0] ? tv.selectedOptions[0].text : ""));
+    gp2SeqLogRow(shot.index, new Date(gp2Seq.startedAt + shot.started_ms), shot.files, exposure,
+      shot.return_code == 0 ? "ok" : "return_code " + shot.return_code);
+  }
+  gp2SeqProgress(s.done, s.count);
+  gp2SeqSetRunningUi(s.running);
+
+  if (s.running) {
+    const nr = Math.min(s.done + 1, s.count);
+    if (s.phase === "wait" && s.next_image_in_ms > 0) {
+      gp2SeqStatus("pause &middot; image " + nr + " / " + s.count + " in " + Math.ceil(s.next_image_in_ms / 1000) + " s" +
+        (s.stop_requested ? " &middot; <strong>aborting&hellip;</strong>" : ""));
+    } else {
+      gp2SeqStatus("image " + nr + " / " + s.count + " &middot; " +
+        (s.bulb_seconds > 0 ? "focusing / exposing " + s.bulb_seconds + " s" : "capturing") + "&hellip;" +
+        (s.stop_requested ? " &middot; <strong>aborting&hellip;</strong>" : ""));
+    }
   }
 }
 
-function gp2SeqAbort() {
-  console.log("gp2SeqAbort");
-  gp2Seq.abort = true;
-  document.getElementById("gp2SeqAbortButton").disabled = true;
-  gp2SeqStatus(document.getElementById("gp2SeqStatus").innerHTML + " &middot; <strong>aborting&hellip;</strong>");
+// poll the status until the sequence ends; first: called when the page opens
+async function gp2SeqPoll(first) {
+  clearTimeout(gp2Seq.timer);
+  let s;
+  try {
+    s = await gp2SeqGetJson("/api/sequence/status");
+  } catch (e) {
+    gp2Seq.timer = setTimeout(gp2SeqPoll, GP2_SEQ_POLL_MS * 3);
+    return;
+  }
+  if (first && !s.running) {
+    // show the result of the last sequence only if this page started it
+    if (gp2Seq.startedAt !== 0) gp2SeqShow(s);
+    return;
+  }
+  gp2SeqShow(s);
+
+  if (s.running) {
+    gp2Seq.timer = setTimeout(gp2SeqPoll, GP2_SEQ_POLL_MS);
+    return;
+  }
+
+  const message = s.end === "done" ? "finished: " + s.done + " images"
+    : s.end === "aborted" ? "aborted after " + s.done + " / " + s.count + " images"
+    : "stopped after " + s.done + " / " + s.count + " images (return_code " + s.return_code + ")";
+  gp2SeqStatus(message);
+  gp2ShowToast("sequence " + message);
+
+  // show the last image on the capture page
+  for (let i = s.shots.length - 1; i >= 0; i--) {
+    if ((s.shots[i].files || []).length > 0) {
+      setGlobalJpegPath(s.shots[i].files.map((path) => ({ info: { path: path } })));
+      break;
+    }
+  }
 }
 
 async function gp2SeqStart() {
@@ -737,21 +915,18 @@ async function gp2SeqStart() {
   const av = document.getElementById("gp2SeqAv");
   const iso = document.getElementById("gp2SeqIso");
 
-  if (!(count >= 1)) { gp2ShowToast("number of images must be at least 1"); return; }
+  if (!(count >= 1 && count <= 9999)) { gp2ShowToast("number of images must be 1..9999"); return; }
   if (!(pause >= 0)) { gp2ShowToast("pause must be 0 or more seconds"); return; }
   if (bulb && !(bulbSeconds >= 1 && bulbSeconds <= 240)) { gp2ShowToast("bulb seconds must be 1..240"); return; }
   if (bulb && gp2Seq.bulbIndex < 0) { gp2ShowToast("Bulb is not available - set the mode wheel to M"); return; }
 
   console.log("gp2SeqStart", { bulb, count, pause, bulbSeconds });
-  gp2Seq.running = true;
-  gp2Seq.abort = false;
   gp2SeqSetRunningUi(true);
+  gp2Seq.startedAt = 0;
+  gp2Seq.rows = 0;
+  gp2Seq.tvText = bulb ? "" : (tv.selectedOptions[0] ? tv.selectedOptions[0].text : "");
   document.getElementById("gp2SeqLog").innerHTML = "";
   gp2SeqProgress(0, count);
-
-  let done = 0;
-  let lastImages = null;
-  let message = "";
 
   try {
     // apply the exposure values once
@@ -767,48 +942,20 @@ async function gp2SeqStart() {
     if (iso.dataset.wasDisabled !== "1" && iso.value !== "") {
       await gp2SeqSetIndex(GP2_SEQ_ISO, iso.value, "ISO");
     }
-    const tvText = bulb ? "" : (tv.selectedOptions[0] ? tv.selectedOptions[0].text : "");
 
-    for (let nr = 1; nr <= count && !gp2Seq.abort; nr++) {
-      const started = new Date();
-      gp2SeqStatus("image " + nr + " / " + count + " &middot; " +
-        (bulb ? "focusing / exposing " + bulbSeconds + " s" : "capturing") + "&hellip;");
-
-      const data = await gp2SeqGetJson(bulb ? "/api/capture-bulb?seconds=" + bulbSeconds : "/api/capture-image");
-      const exposure = bulb
-        ? (data.exposure_ms >= 0 ? (data.exposure_ms / 1000).toFixed(2) + " s (bulb)" : "bulb")
-        : tvText;
-
-      if (data.return_code != 0) {
-        gp2SeqLogRow(nr, started, data.images, exposure,
-          data.error_message ? data.error_message : "return_code " + data.return_code);
-        throw new Error("image " + nr + ": " + (data.error_message ? data.error_message : "return_code " + data.return_code));
-      }
-
-      gp2SeqLogRow(nr, started, data.images, exposure, "ok");
-      lastImages = data.images;
-      done = nr;
-      gp2SeqProgress(done, count);
-
-      if (nr < count && pause > 0) {
-        await gp2SeqPause(pause, nr + 1, count);
-      }
+    const data = await gp2SeqGetJson("/api/sequence/start?count=" + count + "&interval=" + pause +
+      (bulb ? "&bulb=" + bulbSeconds : ""));
+    if (data.return_code != 0) {
+      throw new Error(data.error_message ? data.error_message : "return_code " + data.return_code);
     }
-
-    message = gp2Seq.abort ? "aborted after " + done + " / " + count + " images" : "finished: " + done + " images";
   } catch (err) {
-    message = "stopped after " + done + " / " + count + " images: " + err.message;
+    gp2SeqSetRunningUi(false);
+    gp2SeqStatus("not started: " + err.message);
+    gp2ShowToast("sequence not started: " + err.message);
+    return;
   }
 
-  gp2SeqStatus(message);
-  gp2ShowToast("sequence " + message);
-  gp2Seq.running = false;
-  gp2SeqSetRunningUi(false);
-
-  // show the last image on the capture page
-  if (lastImages) {
-    setGlobalJpegPath(lastImages);
-  }
+  gp2SeqPoll(false);
 }
 
 
