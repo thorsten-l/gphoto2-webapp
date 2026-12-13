@@ -17,8 +17,8 @@
   <title>GPhoto2WebApp</title>
   <!-- ?v=...: version of the web app (GP2_WEBAPP_VERSION in app.js); change it on every change of
        favicon/main.css/config.js/app.js, so browsers load the new files -->
-  <link rel="icon" href="favicon.ico?v=1.2.0" sizes="16x16 32x32 48x48 64x64">
-  <link href="main.css?v=1.2.0" rel="stylesheet">
+  <link rel="icon" href="favicon.ico?v=1.3.0" sizes="16x16 32x32 48x48 64x64">
+  <link href="main.css?v=1.3.0" rel="stylesheet">
 </head>
 
 <body>
@@ -382,6 +382,57 @@
 
           <form class="row g-3" id="gp2ConfigSettings">
           </form>
+
+          <div class="row g-3 mt-2">
+            <div class="col-lg-6">
+              <div class="card h-100">
+                <div class="card-header">Camera Date &amp; Time</div>
+                <div class="card-body">
+                  <table class="table table-sm mb-3">
+                    <tbody>
+                      <tr><th class="w-25">camera</th><td id="gp2CameraTime">&ndash;</td></tr>
+                      <tr><th>this computer</th><td id="gp2ComputerTime">&ndash;</td></tr>
+                      <tr><th>difference</th><td id="gp2TimeDiff">&ndash;</td></tr>
+                      <tr><th>time zone</th><td id="gp2TimeZone">&ndash;</td></tr>
+                    </tbody>
+                  </table>
+                  <button type="button" class="btn btn-primary" id="gp2SyncTimeButton" disabled
+                    onclick="gp2SyncCameraTime()">set camera to this computer's time</button>
+                  <button type="button" class="btn btn-outline-secondary" id="gp2RereadTimeButton"
+                    onclick="gp2RereadCameraTime()"
+                    title="the camera reports its clock only when connected: reconnect and read it again">re-read from camera</button>
+                  <div class="form-text">The camera reports its clock (and time zone) only when it is
+                    connected or set &ndash; after a change in the camera menu use &bdquo;re-read from camera&ldquo;.</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-6">
+              <div class="card h-100">
+                <div class="card-header">Owner / Author / Copyright</div>
+                <div class="card-body">
+                  <form id="gp2OwnerForm" onsubmit="gp2SaveOwnerSettings(); return false;">
+                    <div id="gp2OwnerFields"></div>
+                    <div class="form-text mb-2">Written into the EXIF data of every new photo.
+                      Use plain ASCII characters (no umlauts, no <code>"</code> or <code>\</code>).</div>
+                    <button type="submit" class="btn btn-primary" id="gp2OwnerSaveButton" disabled>save</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+            <div class="col-12">
+              <div class="card">
+                <div class="card-header">Camera</div>
+                <div class="card-body">
+                  <table class="table table-sm mb-0">
+                    <tbody>
+                      <tr><th class="w-25">model</th><td id="gp2CameraModel">&ndash;</td></tr>
+                      <tr><th>installed firmware</th><td id="gp2CameraFirmware">&ndash;</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!--
@@ -502,8 +553,8 @@ done</pre>
     integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
     crossorigin="anonymous"></script>
 
-  <script src="config.js?v=1.2.0"></script>
-  <script src="app.js?v=1.2.0"></script>
+  <script src="config.js?v=1.3.0"></script>
+  <script src="app.js?v=1.3.0"></script>
 
 </body>
 

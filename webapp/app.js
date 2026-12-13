@@ -1,5 +1,5 @@
 // version of this web app (also used as ?v= cache buster in index.html)
-const GP2_WEBAPP_VERSION = "1.2.0";
+const GP2_WEBAPP_VERSION = "1.3.0";
 
 var toastTrigger = document.getElementById('liveToastBtn')
 var toastLiveExample = document.getElementById('liveToast')
@@ -691,18 +691,338 @@ function gp2PrepareConfigPage() {
     form.appendChild(col);
   });
 
-  // mode wheel and all settings in one request
-  gp2LoadConfigValues([GP2_CONFIG_MODE_WHEEL].concat(GP2_CONFIG_SETTINGS.map((x) => x.path)))
+  gp2PrepareOwnerFields();
+
+  // mode wheel, all settings, date/time and owner fields in one request
+  gp2LoadConfigValues([GP2_CONFIG_MODE_WHEEL]
+      .concat(GP2_CONFIG_SETTINGS.map((x) => x.path))
+      .concat([GP2_CONFIG_DATETIME, GP2_CONFIG_DATETIME_UTC])
+      .concat(GP2_OWNER_SETTINGS.map((x) => x.path))
+      .concat([GP2_CONFIG_MODEL, GP2_CONFIG_DEVICEVERSION]))
     .then(function (values) {
       gp2ShowModeWheel(values[GP2_CONFIG_MODE_WHEEL], "gp2ModeWheel", "labelModeWheel");
       GP2_CONFIG_SETTINGS.forEach((setting, i) => {
         gp2FillConfigSelect(values[setting.path], "gp2ConfigSelect" + i, "gp2ConfigLabel" + i);
       });
+      gp2FillOwnerFields(values);
+      gp2ShowCameraInfo(values);
+      return gp2LoadCameraTime(values);
     })
     .catch((err) => console.log("config: " + err.message));
 }
 
 
+// ------------------------------------------------- config: date and time
+//
+// The camera clock (DATE widget, seconds since 1970 as the server reads it)
+// is compared with the clock of this computer (the browser); the button
+// sets the camera to the browser's time (config/set ...?v=<seconds>).
+// Canon EOS cameras report their clock only when they are connected or the
+// time is set; libgphoto2 returns that value until then. /api/camera/status
+// tells when it was read (clock_read_at, server time), so the camera's
+// current time is estimated as value + (server_time - clock_read_at).
+// Newer EOS cameras also report their UTC clock (datetimeutc): then the
+// camera's time zone (incl. daylight saving time) is compared with the
+// browser's, and the button sets the UTC clock.
+
+const GP2_CONFIG_DATETIME = "/main/settings/datetime";        // camera local time
+const GP2_CONFIG_DATETIME_UTC = "/main/settings/datetimeutc"; // camera UTC (newer EOS)
+let gp2CameraClock = null; // see gp2ShowCameraTime
+let gp2TimeTimer = null;
+
+function gp2FormatDuration(seconds) {
+  const s = Math.abs(Math.round(seconds));
+  if (s < 5) return "in sync"; // the camera clock has whole seconds, the estimate +-1 s
+  const units = [[365 * 86400, "y"], [86400, "d"], [3600, "h"], [60, "min"], [1, "s"]];
+  let rest = s;
+  const parts = [];
+  units.forEach(([size, name]) => {
+    if (parts.length < 3 && rest >= size) {
+      parts.push(Math.floor(rest / size) + " " + name);
+      rest %= size;
+    }
+  });
+  return parts.join(" ") + (seconds < 0 ? " behind" : " ahead");
+}
+
+// seconds east of UTC -> "UTC+1", "UTC+5:30"
+function gp2FormatUtcOffset(seconds) {
+  const m = Math.round(seconds / 60);
+  const h = Math.floor(Math.abs(m) / 60), min = Math.abs(m) % 60;
+  return "UTC" + (m < 0 ? "-" : "+") + h + (min ? ":" + String(min).padStart(2, "0") : "");
+}
+
+function gp2UpdateTimeDisplay() {
+  const now = Date.now() / 1000;
+  document.getElementById("gp2ComputerTime").textContent =
+    new Date(now * 1000).toLocaleString() + " (" + gp2FormatUtcOffset(-new Date().getTimezoneOffset() * 60) + ")";
+  const c = gp2CameraClock;
+  if (!c) return;
+  const elapsed = now - c.loadedAt;
+  // the time on the camera display: its local time as a "UTC" date
+  document.getElementById("gp2CameraTime").textContent =
+    new Date((c.localWall + elapsed) * 1000).toLocaleString(undefined, { timeZone: "UTC" }) +
+    (c.cameraUtcOffset !== null ? " (" + gp2FormatUtcOffset(c.cameraUtcOffset) + ")" : "");
+  const offset = c.utc + elapsed - now;
+  const diff = document.getElementById("gp2TimeDiff");
+  diff.textContent = gp2FormatDuration(offset);
+  diff.className = Math.abs(offset) >= 60 ? "text-danger fw-bold" : "";
+}
+
+// values: config/get-multi results (datetime, datetimeutc),
+// status: /api/camera/status (server_time, server_utc_offset, clock_read_at)
+function gp2ShowCameraTime(values, status) {
+  const local = values[GP2_CONFIG_DATETIME];
+  const utc = values[GP2_CONFIG_DATETIME_UTC];
+  const button = document.getElementById("gp2SyncTimeButton");
+  const zone = document.getElementById("gp2TimeZone");
+  if (gp2TimeTimer) clearInterval(gp2TimeTimer);
+  gp2CameraClock = null;
+  zone.innerHTML = "&ndash;";
+  zone.className = "";
+
+  const hasLocal = !!(local && local.return_code == 0 && local.type === "DATE");
+  const hasUtc = !!(utc && utc.return_code == 0 && utc.type === "DATE");
+  if (hasLocal || hasUtc) {
+    status = status || {};
+    const browserOffset = -new Date().getTimezoneOffset() * 60;
+    // time passed since the camera reported its clock (older servers: 0)
+    const age = status.clock_read_at > 0 ? status.server_time - status.clock_read_at : 0;
+    // libgphoto2 converts the camera's local time with the server's time zone
+    const serverOffset = typeof status.server_utc_offset === "number" ? status.server_utc_offset : browserOffset;
+    let cameraUtcOffset = null;
+    if (hasLocal && hasUtc) {
+      // camera local wall time - camera UTC, rounded to 15 minutes
+      cameraUtcOffset = Math.round((local.current + serverOffset - utc.current) / 900) * 900;
+    }
+    gp2CameraClock = {
+      loadedAt: Date.now() / 1000,
+      // absolute camera time (UTC epoch) when loaded
+      utc: (hasUtc ? utc.current : local.current) + age,
+      // camera display time when loaded, as seconds of a UTC date
+      localWall: (hasLocal ? local.current + serverOffset : utc.current + browserOffset) + age,
+      cameraUtcOffset: cameraUtcOffset,
+      syncPath: hasUtc ? GP2_CONFIG_DATETIME_UTC : GP2_CONFIG_DATETIME,
+    };
+    if (cameraUtcOffset === null) {
+      zone.textContent = "not reported by the camera";
+    } else if (cameraUtcOffset === browserOffset) {
+      zone.textContent = "camera " + gp2FormatUtcOffset(cameraUtcOffset) + " = this computer";
+    } else {
+      zone.className = "text-danger fw-bold";
+      zone.textContent = "camera " + gp2FormatUtcOffset(cameraUtcOffset) + ", this computer " +
+        gp2FormatUtcOffset(browserOffset) +
+        " – check time zone and daylight saving time in the camera menu";
+    }
+    button.disabled = !!(hasUtc ? utc.readonly : local.readonly);
+  } else {
+    document.getElementById("gp2CameraTime").textContent = "not available";
+    document.getElementById("gp2TimeDiff").innerHTML = "&ndash;";
+    button.disabled = true;
+  }
+  gp2UpdateTimeDisplay();
+  gp2TimeTimer = setInterval(gp2UpdateTimeDisplay, 1000);
+}
+
+// read datetime, datetimeutc and /api/camera/status (or use the given
+// config values), then show them
+function gp2LoadCameraTime(values) {
+  const config = values ? Promise.resolve(values)
+    : gp2LoadConfigValues([GP2_CONFIG_DATETIME, GP2_CONFIG_DATETIME_UTC]);
+  return config.then((v) => gp2Fetch("/api/camera/status").then((resp) => resp.json())
+    .catch(() => ({}))
+    .then(function (status) {
+      gp2ShowCameraTime(v, status);
+      gp2SetWriteBlocked(status.write_blocked || []);
+    }));
+}
+
+// reconnect the camera (/api/camera/reconnect): it reports its clock and
+// time zone afresh; a change in the camera menu is seen only this way
+function gp2ReconnectCamera() {
+  return gp2Fetch("/api/camera/reconnect").then((resp) => resp.json())
+    .then(function (data) {
+      if (data.return_code != 0) throw new Error("reconnect: return_code = " + data.return_code);
+      return data;
+    });
+}
+
+function gp2RereadCameraTime() {
+  const button = document.getElementById("gp2RereadTimeButton");
+  button.disabled = true;
+  gp2ReconnectCamera()
+    .then(() => gp2LoadCameraTime())
+    .then(() => gp2ShowToast("camera clock read again"))
+    .catch((err) => gp2ShowToast("re-read failed: " + err.message))
+    .finally(() => { button.disabled = false; });
+}
+
+// set the camera clock to this computer's time: the UTC clock if the
+// camera has one (its display then follows its own time zone), else the
+// local clock (converted with the server's time zone)
+function gp2SyncCameraTime() {
+  const button = document.getElementById("gp2SyncTimeButton");
+  const path = gp2CameraClock ? gp2CameraClock.syncPath : GP2_CONFIG_DATETIME;
+  button.disabled = true;
+  const seconds = Math.round(Date.now() / 1000);
+  gp2Fetch("/api/config/set" + path + "?v=" + seconds)
+    .then((resp) => resp.json())
+    .then(function (data) {
+      if (data.return_code != 0) throw new Error("return_code = " + data.return_code);
+      gp2ShowToast("camera time set to " + new Date(seconds * 1000).toLocaleString());
+      // libgphoto2 updates only the value that was set: read both afresh
+      return gp2ReconnectCamera().then(() => gp2LoadCameraTime());
+    })
+    .catch(function (err) {
+      button.disabled = false;
+      gp2ShowToast("set camera time failed: " + err.message);
+    });
+}
+
+
+// ------------------------------------------------- config: camera info
+
+const GP2_CONFIG_MODEL = "/main/status/cameramodel";
+const GP2_CONFIG_DEVICEVERSION = "/main/status/deviceversion";
+
+// model and installed firmware; Canon reports the firmware as
+// "<n>-<version>" (e.g. "3-1.0.2" = firmware 1.0.2)
+function gp2ShowCameraInfo(values) {
+  const model = values[GP2_CONFIG_MODEL];
+  const version = values[GP2_CONFIG_DEVICEVERSION];
+  document.getElementById("gp2CameraModel").textContent =
+    model && model.return_code == 0 ? model.current : "\u2013";
+  const firmware = document.getElementById("gp2CameraFirmware");
+  if (version && version.return_code == 0 && version.current) {
+    const m = /^\d+-(\d+(\.\d+)+)$/.exec(version.current);
+    firmware.textContent = m ? m[1] + " (reported as \u201c" + version.current + "\u201d)" : version.current;
+  } else {
+    firmware.textContent = "not reported by the camera";
+  }
+}
+
+
+// --------------------------------------------- config: owner / copyright
+//
+// Text settings of the camera written into the EXIF data of new photos.
+// Settings the camera does not have stay disabled.
+
+const GP2_OWNER_SETTINGS = [
+  { path: "/main/settings/ownername", name: "Owner",     maxLength: 31 },
+  { path: "/main/settings/artist",    name: "Author",    maxLength: 63 },
+  { path: "/main/settings/copyright", name: "Copyright", maxLength: 63 },
+];
+let gp2OwnerValues = {}; // path -> value read from the camera
+// widget names the server refuses to write on this camera model, because
+// writing them hangs the camera (/api/camera/status write_blocked)
+let gp2WriteBlocked = [];
+
+function gp2SetWriteBlocked(list) {
+  gp2WriteBlocked = list;
+  gp2ApplyWriteBlocked();
+}
+
+function gp2ApplyWriteBlocked() {
+  let any = false;
+  GP2_OWNER_SETTINGS.forEach((setting, i) => {
+    const input = document.getElementById("gp2OwnerInput" + i);
+    if (!input) return;
+    const widget = setting.path.substring(setting.path.lastIndexOf("/") + 1);
+    if (gp2WriteBlocked.indexOf(widget) >= 0) {
+      input.disabled = true;
+      input.title = "writing this setting hangs this camera model";
+      const label = document.getElementById("gp2OwnerLabel" + i);
+      const note = " (read-only: writing hangs this camera)";
+      if (!label.textContent.endsWith(note)) label.textContent += note;
+    }
+    any = any || !input.disabled;
+  });
+  document.getElementById("gp2OwnerSaveButton").disabled = !any;
+}
+
+function gp2PrepareOwnerFields() {
+  const fields = document.getElementById("gp2OwnerFields");
+  fields.innerHTML = "";
+  GP2_OWNER_SETTINGS.forEach((setting, i) => {
+    const div = document.createElement("div");
+    div.className = "mb-2";
+    const label = document.createElement("label");
+    label.className = "form-label";
+    label.htmlFor = "gp2OwnerInput" + i;
+    label.innerHTML = "<strong>" + setting.name + "</strong> &middot; <span id='gp2OwnerLabel" + i + "'></span>";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "form-control";
+    input.id = "gp2OwnerInput" + i;
+    input.maxLength = setting.maxLength;
+    input.disabled = true;
+    div.appendChild(label);
+    div.appendChild(input);
+    fields.appendChild(div);
+  });
+  document.getElementById("gp2OwnerSaveButton").disabled = true;
+}
+
+function gp2FillOwnerFields(values) {
+  let any = false;
+  gp2OwnerValues = {};
+  GP2_OWNER_SETTINGS.forEach((setting, i) => {
+    const data = values[setting.path];
+    const input = document.getElementById("gp2OwnerInput" + i);
+    if (data && data.return_code == 0 && data.type === "TEXT") {
+      document.getElementById("gp2OwnerLabel" + i).textContent = data.label;
+      input.value = data.current;
+      input.disabled = !!data.readonly;
+      gp2OwnerValues[setting.path] = data.current;
+      any = any || !data.readonly;
+    } else {
+      input.value = "";
+      input.placeholder = "not available on this camera";
+      input.disabled = true;
+    }
+  });
+  document.getElementById("gp2OwnerSaveButton").disabled = !any;
+  gp2ApplyWriteBlocked();
+}
+
+// write the changed fields one after the other
+function gp2SaveOwnerSettings() {
+  const button = document.getElementById("gp2OwnerSaveButton");
+  const changed = [];
+  GP2_OWNER_SETTINGS.forEach((setting, i) => {
+    const input = document.getElementById("gp2OwnerInput" + i);
+    if (!input.disabled && input.value !== gp2OwnerValues[setting.path])
+      changed.push({ setting: setting, value: input.value });
+  });
+  if (changed.length == 0) {
+    gp2ShowToast("nothing changed");
+    return;
+  }
+  // plain ASCII only; " and \ are refused as well: writing such a value hung
+  // a Canon EOS R100 until its battery was removed
+  if (changed.some((x) => /[^\x20-\x7e]|["\\]/.test(x.value))) {
+    gp2ShowToast("please use plain ASCII characters only (no umlauts, no \" or \\)");
+    return;
+  }
+
+  button.disabled = true;
+  changed.reduce((chain, x) => chain.then(function () {
+    return gp2Fetch("/api/config/set" + x.setting.path + "?v=" + encodeURIComponent(x.value))
+      .then((resp) => resp.json())
+      .then(function (data) {
+        if (data.return_code != 0) throw new Error(x.setting.name + ": return_code = " + data.return_code);
+      });
+  }), Promise.resolve())
+    .then(function () {
+      gp2ShowToast("saved: " + changed.map((x) => x.setting.name).join(", "));
+      return gp2LoadConfigValues(GP2_OWNER_SETTINGS.map((x) => x.path));
+    })
+    .then(gp2FillOwnerFields)
+    .catch(function (err) {
+      button.disabled = false;
+      gp2ShowToast("save failed: " + err.message);
+    });
+}
 // ---------------------------------------------------------------- sequence
 //
 // Image sequence: the page applies Tv (or Bulb), Av and ISO once, then the

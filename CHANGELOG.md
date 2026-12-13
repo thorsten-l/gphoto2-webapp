@@ -5,6 +5,30 @@ All notable changes of the web app (`GP2_WEBAPP_VERSION` in
 The server changes are in the
 [server changelog](https://github.com/thorsten-l/gphoto2-webapi/blob/master/CHANGELOG_WEBAPI_SERVER.md).
 
+## 1.3.0 - unreleased
+
+Needs gphoto2-webapi server 1.3.2 (empty text values, escaped text in JSON).
+
+### Added
+
+- Config page, **Camera Date & Time**: shows the camera clock next to the
+  clock of this computer and the difference; a button sets the camera to
+  the computer's time. Cameras with a UTC clock (`datetimeutc`, newer EOS)
+  get the UTC time, others the local time (`datetime`). The page compares
+  the camera's time zone (incl. daylight saving time) with the computer's and
+  warns when they differ (e.g. EOS R100 with summer time on in winter).
+  "re-read from camera" reconnects the camera (`/api/camera/reconnect`),
+  because it reports its clock only when connected; setting the time
+  reconnects as well.
+- Config page, **Camera**: model and installed firmware
+  (`/main/status/deviceversion`, Canon "3-1.0.2" is shown as 1.0.2).
+- Config page, **Owner / Author / Copyright**: edit the camera's text
+  settings `ownername`, `artist` and `copyright` (written into the EXIF data
+  of new photos). Only changed fields are written; fields the camera does
+  not have stay disabled; non-ASCII characters are refused. Settings the
+  server blocks for the camera model (`write_blocked` of
+  `/api/camera/status`, e.g. EOS R100) are read-only.
+
 ## 1.2.0 - 2026-12-12
 
 Needs gphoto2-webapi server 1.2.0.
