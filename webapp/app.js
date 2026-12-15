@@ -1082,9 +1082,58 @@ function gp2SeqIsBulb() {
   return document.getElementById("gp2SeqExposureBulb").checked;
 }
 
+function gp2SeqIsBurst() {
+  return document.getElementById("gp2SeqBurst").checked;
+}
+
 function gp2SeqUpdateExposureUi() {
+  const burst = gp2SeqIsBurst();
+  if (burst && gp2SeqIsBulb()) {
+    document.getElementById("gp2SeqExposureTv").checked = true; // no bulb in a burst
+  }
+  if (!gp2Seq.running) {
+    document.getElementById("gp2SeqExposureBulb").disabled = burst;
+    document.getElementById("gp2SeqDownload").disabled = !burst;
+  }
+  document.getElementById("gp2SeqPauseLabel").textContent = burst ? "Interval (start to start)" : "Pause between images";
+  document.getElementById("gp2SeqBurstHelp").style.display = burst ? "block" : "none";
   document.getElementById("gp2SeqTvCol").style.display = gp2SeqIsBulb() ? "none" : "block";
   document.getElementById("gp2SeqBulbCol").style.display = gp2SeqIsBulb() ? "block" : "none";
+}
+
+// burst: the files of all images (not assigned to the images)
+function gp2SeqShowFiles(s) {
+  const box = document.getElementById("gp2SeqFiles");
+  box.innerHTML = "";
+  if (!s.burst) return;
+
+  const head = document.createElement("div");
+  head.className = "mb-1";
+  head.textContent = "Files: " + s.file_count +
+    (s.download ? " · downloaded to the server: " + s.files.filter((f) => f.downloaded).length +
+      (s.pending_downloads > 0 ? " · waiting for download: " + s.pending_downloads : "") +
+      (s.local_folder ? " · folder " + s.local_folder : "") : "") +
+    (s.dropped > 0 ? " · dropped: " + s.dropped : "");
+  box.appendChild(head);
+
+  const list = document.createElement("div");
+  list.className = "small";
+  s.files.forEach((f, i) => {
+    if (i > 0) list.appendChild(document.createTextNode(", "));
+    const name = f.path.substring(f.path.lastIndexOf("/") + 1);
+    let node;
+    if (f.path.toUpperCase().endsWith(".JPG")) {
+      node = document.createElement("a");
+      node.href = gp2Url("/api/file/get" + f.path);
+      node.target = "_blank";
+    } else {
+      node = document.createElement("span");
+    }
+    node.textContent = name + (f.local_file && f.local_file !== name ? " (" + f.local_file + ")" : "") +
+      (f.return_code != 0 ? " [return_code " + f.return_code + "]" : "");
+    list.appendChild(node);
+  });
+  box.appendChild(list);
 }
 
 function gp2SeqSetRunningUi(running) {
@@ -1175,10 +1224,17 @@ function gp2SeqShow(s) {
   }
   gp2SeqProgress(s.done, s.count);
   gp2SeqSetRunningUi(s.running);
+  gp2SeqShowFiles(s);
 
   if (s.running) {
     const nr = Math.min(s.done + 1, s.count);
-    if (s.phase === "wait" && s.next_image_in_ms > 0) {
+    if (s.phase === "collect") {
+      gp2SeqStatus("collecting the files" + (s.pending_downloads > 0 ? " &middot; " + s.pending_downloads + " to download" : "") +
+        "&hellip;" + (s.stop_requested ? " &middot; <strong>aborting&hellip;</strong>" : ""));
+    } else if (s.burst) {
+      gp2SeqStatus("burst &middot; image " + nr + " / " + s.count + " &middot; " + s.file_count + " files" +
+        (s.stop_requested ? " &middot; <strong>aborting&hellip;</strong>" : ""));
+    } else if (s.phase === "wait" && s.next_image_in_ms > 0) {
       gp2SeqStatus("pause &middot; image " + nr + " / " + s.count + " in " + Math.ceil(s.next_image_in_ms / 1000) + " s" +
         (s.stop_requested ? " &middot; <strong>aborting&hellip;</strong>" : ""));
     } else {
@@ -1211,14 +1267,17 @@ async function gp2SeqPoll(first) {
     return;
   }
 
-  const message = s.end === "done" ? "finished: " + s.done + " images"
+  const message = s.end === "done" ? "finished: " + s.done + " images" + (s.burst ? ", " + s.file_count + " files" : "")
     : s.end === "aborted" ? "aborted after " + s.done + " / " + s.count + " images"
     : "stopped after " + s.done + " / " + s.count + " images (return_code " + s.return_code + ")";
   gp2SeqStatus(message);
   gp2ShowToast("sequence " + message);
 
   // show the last image on the capture page
-  for (let i = s.shots.length - 1; i >= 0; i--) {
+  if (s.burst && s.files.length > 0) {
+    setGlobalJpegPath(s.files.slice(-2).map((f) => ({ info: { path: f.path } })));
+  }
+  for (let i = s.shots.length - 1; i >= 0 && !s.burst; i--) {
     if ((s.shots[i].files || []).length > 0) {
       setGlobalJpegPath(s.shots[i].files.map((path) => ({ info: { path: path } })));
       break;
@@ -1231,6 +1290,8 @@ async function gp2SeqStart() {
   const count = parseInt(document.getElementById("gp2SeqCount").value, 10);
   const pause = parseFloat(document.getElementById("gp2SeqPause").value);
   const bulbSeconds = parseInt(document.getElementById("gp2SeqBulbSeconds").value, 10);
+  const burst = gp2SeqIsBurst();
+  const download = document.getElementById("gp2SeqDownload").checked;
   const tv = document.getElementById("gp2SeqTv");
   const av = document.getElementById("gp2SeqAv");
   const iso = document.getElementById("gp2SeqIso");
@@ -1240,12 +1301,13 @@ async function gp2SeqStart() {
   if (bulb && !(bulbSeconds >= 1 && bulbSeconds <= 240)) { gp2ShowToast("bulb seconds must be 1..240"); return; }
   if (bulb && gp2Seq.bulbIndex < 0) { gp2ShowToast("Bulb is not available - set the mode wheel to M"); return; }
 
-  console.log("gp2SeqStart", { bulb, count, pause, bulbSeconds });
+  console.log("gp2SeqStart", { bulb, count, pause, bulbSeconds, burst, download });
   gp2SeqSetRunningUi(true);
   gp2Seq.startedAt = 0;
   gp2Seq.rows = 0;
   gp2Seq.tvText = bulb ? "" : (tv.selectedOptions[0] ? tv.selectedOptions[0].text : "");
   document.getElementById("gp2SeqLog").innerHTML = "";
+  document.getElementById("gp2SeqFiles").innerHTML = "";
   gp2SeqProgress(0, count);
 
   try {
@@ -1264,7 +1326,7 @@ async function gp2SeqStart() {
     }
 
     const data = await gp2SeqGetJson("/api/sequence/start?count=" + count + "&interval=" + pause +
-      (bulb ? "&bulb=" + bulbSeconds : ""));
+      (bulb ? "&bulb=" + bulbSeconds : "") + (burst ? "&burst=1&download=" + (download ? 1 : 0) : ""));
     if (data.return_code != 0) {
       throw new Error(data.error_message ? data.error_message : "return_code " + data.return_code);
     }

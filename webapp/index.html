@@ -333,8 +333,24 @@
               <input type="number" class="form-control" id="gp2SeqCount" min="1" max="9999" value="10">
             </div>
             <div class="col-md-3">
-              <label for="gp2SeqPause" class="form-label"><strong>Pause between images</strong> &middot; seconds</label>
+              <label for="gp2SeqPause" class="form-label"><strong id="gp2SeqPauseLabel">Pause between images</strong> &middot; seconds</label>
               <input type="number" class="form-control" id="gp2SeqPause" min="0" max="86400" step="0.5" value="5">
+            </div>
+            <div class="col-md-6">
+              <div class="form-check mt-md-4">
+                <input class="form-check-input" type="checkbox" id="gp2SeqBurst" onchange="gp2SeqUpdateExposureUi()">
+                <label class="form-check-label" for="gp2SeqBurst"><strong>Fast series (burst)</strong>:
+                  take the images without waiting for their files</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="gp2SeqDownload" checked disabled>
+                <label class="form-check-label" for="gp2SeqDownload">download the files to the server in the background</label>
+              </div>
+              <div class="form-text" id="gp2SeqBurstHelp" style="display: none">
+                The seconds are the interval from the start of one image to the start of the next
+                (0 = as fast as the camera can). Canon EOS: no autofocus during the series - focus before.
+                With capture target "Internal RAM" the download is needed.
+              </div>
             </div>
 
             <div class="col-12">
@@ -359,6 +375,7 @@
               </thead>
               <tbody id="gp2SeqLog"></tbody>
             </table>
+            <div id="gp2SeqFiles"></div>
           </div>
         </div>
 

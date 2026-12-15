@@ -11,6 +11,10 @@ Needs gphoto2-webapi server 1.3.2 (empty text values, escaped text in JSON).
 
 ### Added
 
+- Sequence page, **Fast series (burst)**: takes the images without waiting
+  for their files (the seconds become the interval from start to start),
+  optionally downloads the files to the server in the background, and
+  lists all files with their download state below the table.
 - Config page, **Camera Date & Time**: shows the camera clock next to the
   clock of this computer and the difference; a button sets the camera to
   the computer's time. Cameras with a UTC clock (`datetimeutc`, newer EOS)
