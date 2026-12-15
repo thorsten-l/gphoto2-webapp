@@ -1122,7 +1122,9 @@ function gp2SeqShowFiles(s) {
     if (i > 0) list.appendChild(document.createTextNode(", "));
     const name = f.path.substring(f.path.lastIndexOf("/") + 1);
     let node;
-    if (f.path.toUpperCase().endsWith(".JPG")) {
+    // images captured to the camera's RAM ("/capt0000.jpg") are gone after
+    // the download - only files on a memory card can be shown
+    if (f.path.toUpperCase().endsWith(".JPG") && f.path.startsWith("/store_")) {
       node = document.createElement("a");
       node.href = gp2Url("/api/file/get" + f.path);
       node.target = "_blank";
@@ -1274,8 +1276,9 @@ async function gp2SeqPoll(first) {
   gp2ShowToast("sequence " + message);
 
   // show the last image on the capture page
-  if (s.burst && s.files.length > 0) {
-    setGlobalJpegPath(s.files.slice(-2).map((f) => ({ info: { path: f.path } })));
+  const cardFiles = s.burst ? s.files.filter((f) => f.path.startsWith("/store_")) : [];
+  if (cardFiles.length > 0) {
+    setGlobalJpegPath(cardFiles.slice(-2).map((f) => ({ info: { path: f.path } })));
   }
   for (let i = s.shots.length - 1; i >= 0 && !s.burst; i--) {
     if ((s.shots[i].files || []).length > 0) {
