@@ -21,10 +21,6 @@ main {
   border-radius: 0;
 }
 
-.scrollarea {
-  overflow-y: auto;
-}
-
 .sidebar-divider {
   flex-shrink: 0;
   width: .1rem;
@@ -45,6 +41,9 @@ main {
 
 .container {
   margin-top: .5em;
+  /* main has a fixed height and hides overflow: let the page content
+     scroll inside the right pane (config / sequence pages can be tall) */
+  overflow-y: auto;
 }
 
 .header {

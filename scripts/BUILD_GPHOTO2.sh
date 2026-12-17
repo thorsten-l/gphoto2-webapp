@@ -1,7 +1,13 @@
 #!/bin/bash
 
+set -euo pipefail
+
+# work in the directory of this script, whatever the caller's cwd is
+cd "$(dirname "$0")"
+
 PREFIX="/opt/gphoto2"
 
+sudo apt update
 sudo apt install -y libpopt-dev libcdk5-dev libreadline-dev libreadline8 \
   libncurses-dev libncurses5-dev libncurses5
 

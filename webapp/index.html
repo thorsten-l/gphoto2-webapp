@@ -17,8 +17,8 @@
   <title>GPhoto2WebApp</title>
   <!-- ?v=...: version of the web app (GP2_WEBAPP_VERSION in app.js); change it on every change of
        favicon/main.css/config.js/app.js, so browsers load the new files -->
-  <link rel="icon" href="favicon.ico?v=1.3.0" sizes="16x16 32x32 48x48 64x64">
-  <link href="main.css?v=1.3.0" rel="stylesheet">
+  <link rel="icon" href="favicon.ico?v=1.3.1" sizes="16x16 32x32 48x48 64x64">
+  <link href="main.css?v=1.3.1" rel="stylesheet">
 </head>
 
 <body>
@@ -48,6 +48,9 @@
         <button class="btn-sidebar nav-link" id="v-pills-preview-tab" data-bs-toggle="pill"
           data-bs-target="#v-pills-preview" type="button" role="tab" aria-controls="v-pills-preview"
           aria-selected="false" onclick="gp2OpenPreviewPage()">preview</button>
+        <button class="btn-sidebar nav-link" id="v-pills-server-tab" data-bs-toggle="pill"
+          data-bs-target="#v-pills-server" type="button" role="tab" aria-controls="v-pills-server"
+          aria-selected="false" onclick="gp2ServerInfo()">server</button>
         <button class="btn-sidebar nav-link" id="v-pills-version-tab" data-bs-toggle="pill"
           data-bs-target="#v-pills-version" type="button" role="tab" aria-controls="v-pills-version"
           aria-selected="false" onclick="gp2Version()">version</button>
@@ -102,7 +105,7 @@
           the top of the <tt>config.js</tt> file.
           <pre>
 
-  var gphoto2_webapi_url = "http://192.168.4.130:8866";
+  var gphoto2_webapi_url = "http://192.168.4.243:8866";
 
 </pre>
 
@@ -499,6 +502,24 @@
         </div>
 
         <!--
+  server: the host gphoto2-webapi runs on
+-->
+        <div class="tab-pane fade" id="v-pills-server" role="tabpanel" aria-labelledby="v-pills-server-tab">
+          <h1>server</h1>
+          <p>The host <tt>gphoto2-webapi</tt> runs on.</p>
+          <table class="table table-striped" style="max-width: 48em">
+            <thead class="table-dark">
+              <tr>
+                <th scope="col" style="width: 14em">name</th>
+                <th scope="col">value</th>
+              </tr>
+            </thead>
+            <tbody id="gp2ServerInfoTableBody"></tbody>
+          </table>
+          <button class="btn btn-primary" onclick="gp2ServerInfo()">refresh</button>
+        </div>
+
+        <!--
   shutdown
 -->
         <div class="tab-pane fade" id="v-pills-shutdown" role="tabpanel" aria-labelledby="v-pills-shutdown-tab">
@@ -525,7 +546,7 @@ done</pre>
     <!--
   Toast message
 -->
-    <div class="position-fixed top-0 end-0 p-3" style="z-index: 11">
+    <div class="position-fixed top-0 end-0 p-3" style="z-index: 1090">
       <div id="liveToast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
         <div class="toast-header bg-dark text-white">
           <strong class="me-auto">Message</strong>
@@ -570,8 +591,8 @@ done</pre>
     integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
     crossorigin="anonymous"></script>
 
-  <script src="config.js?v=1.3.0"></script>
-  <script src="app.js?v=1.3.0"></script>
+  <script src="config.js?v=1.3.1"></script>
+  <script src="app.js?v=1.3.1"></script>
 
 </body>
 

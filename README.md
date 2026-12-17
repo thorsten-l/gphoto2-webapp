@@ -2,7 +2,7 @@
 
 This is a sample WebApp to demonstrate the usage of the `gphoto-webapi` server only.
 
-Version 1.3.0 (for gphoto2-webapi server 1.3.2 or newer). Changes: [CHANGELOG.md](CHANGELOG.md)
+Version 1.3.1 (for gphoto2-webapi server 1.3.2 or newer). Changes: [CHANGELOG.md](CHANGELOG.md)
 
 Static HTML/JavaScript (Bootstrap 5.3), no build step. Set the server URL
 `gphoto2_webapi_url` in `webapp/config.js`. Pages:
@@ -17,9 +17,10 @@ Static HTML/JavaScript (Bootstrap 5.3), no build step. Set the server URL
   run by the server - the page may be closed
 - **config**: mode wheel and the common settings
 - **preview**: live stream with selectable frame rate, snapshot (mirror down)
+- **server**: host name, operating system, CPU and memory of the server's host
 - **shutdown**
 
-[gphoto2 + ghoto2-webapi repository](https://github.com/thorsten-l/gphoto2-webapi)
+[gphoto2 + gphoto2-webapi repository](https://github.com/thorsten-l/gphoto2-webapi)
 
 2022-2026, Thorsten Ludewig (t.ludewig@gmail.com)
 

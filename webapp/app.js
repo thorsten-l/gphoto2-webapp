@@ -1,5 +1,5 @@
 // version of this web app (also used as ?v= cache buster in index.html)
-const GP2_WEBAPP_VERSION = "1.3.0";
+const GP2_WEBAPP_VERSION = "1.3.1";
 
 var toastTrigger = document.getElementById('liveToastBtn')
 var toastLiveExample = document.getElementById('liveToast')
@@ -193,6 +193,8 @@ function gp2ShowPhotoSummary(path, extraValues) {
     }
 
     card.style.display = "block";
+  }).catch(function (err) {
+    console.log("photo summary: " + err);
   });
 }
 
@@ -205,9 +207,9 @@ function gp2AutoDetect() {
     if (data.return_code == 0) {
       data.result.forEach(element => {
         var row = tbody.insertRow();
-        row.insertCell(0).innerHTML = (counter++).toString();
-        row.insertCell(1).innerHTML = element.model;
-        row.insertCell(2).innerHTML = element.port;
+        row.insertCell(0).textContent = (counter++).toString();
+        row.insertCell(1).textContent = element.model;
+        row.insertCell(2).textContent = element.port;
       });
     }
     else {
@@ -215,6 +217,8 @@ function gp2AutoDetect() {
       toastMessage.innerHTML = "return_code = " + data.return_code;
       toast.show();
     }
+  }).catch(function (err) {
+    gp2ShowToast("auto detect failed: " + err);
   });
 }
 
@@ -223,17 +227,63 @@ function gp2Version() {
   const tbody = clearTbody("gp2VersionTableBody");
 
   const own = tbody.insertRow();
-  own.insertCell(0).innerHTML = "gphoto2_web_app";
-  own.insertCell(1).innerHTML = GP2_WEBAPP_VERSION;
-  own.insertCell(2).innerHTML = "Bootstrap " + (window.bootstrap ? bootstrap.Tooltip.VERSION : "-");
+  own.insertCell(0).textContent = "gphoto2_web_app";
+  own.insertCell(1).textContent = GP2_WEBAPP_VERSION;
+  own.insertCell(2).textContent = "Bootstrap " + (window.bootstrap ? bootstrap.Tooltip.VERSION : "-");
 
   gp2Fetch("/api/version").then((resp) => resp.json()).then(function (data) {
     data.result.forEach(element => {
       var row = tbody.insertRow();
-      row.insertCell(0).innerHTML = element.name;
-      row.insertCell(1).innerHTML = element.version;
-      row.insertCell(2).innerHTML = (element.libs === undefined) ? "-" : element.libs;
+      row.insertCell(0).textContent = element.name;
+      row.insertCell(1).textContent = element.version;
+      row.insertCell(2).textContent = (element.libs === undefined) ? "-" : element.libs;
     });
+  }).catch(function (err) {
+    gp2ShowToast("version failed: " + err);
+  });
+}
+
+// bytes -> "15.5 GiB"
+function gp2FormatBytes(bytes) {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  for (; bytes >= 1024 && i < units.length - 1; i++) bytes /= 1024;
+  return bytes.toFixed(i > 0 ? 1 : 0) + " " + units[i];
+}
+
+// server page: the host gphoto2-webapi runs on
+function gp2ServerInfo() {
+  console.log("gp2ServerInfo");
+  const tbody = clearTbody("gp2ServerInfoTableBody");
+
+  function add(name, value) {
+    const row = tbody.insertRow();
+    row.insertCell(0).textContent = name;
+    row.insertCell(1).textContent = value || "\u2013";
+  }
+
+  function percent(part, total) {
+    return total > 0 ? " (" + Math.round(part / total * 100) + " %)" : "";
+  }
+
+  gp2Fetch("/api/server/info").then((resp) => {
+    if (resp.status === 404) throw new Error("the gphoto2-webapi server is too old for this page");
+    return resp.json();
+  }).then(function (data) {
+    const mem = data.memory;
+    add("Hostname", data.hostname);
+    add("Operating system", data.os.name);
+    add("Kernel", data.os.kernel + " " + data.os.kernel_release);
+    add("CPU architecture", data.cpu.architecture);
+    add("CPU model", data.cpu.model);
+    add("CPU cores", String(data.cpu.cores || ""));
+    add("Memory total", gp2FormatBytes(mem.total));
+    add("Memory used", gp2FormatBytes(mem.used) + percent(mem.used, mem.total));
+    add("Memory available", gp2FormatBytes(mem.available) + percent(mem.available, mem.total));
+    add("Swap used", mem.swap_total > 0
+      ? gp2FormatBytes(mem.swap_used) + " of " + gp2FormatBytes(mem.swap_total) : "no swap");
+  }).catch(function (err) {
+    gp2ShowToast("server info failed: " + err.message);
   });
 }
 
@@ -243,9 +293,14 @@ function gp2TriggerCapture() {
   var loading = document.getElementById("gp2TriggerCaptureLoading");
   loading.style = "display: inline-block";
   button.disabled = true;
-  gp2Fetch("/api/trigger-capture").then((resp) => resp.json()).then(function (data) {
+
+  function done() {
     button.disabled = false;
     loading.style = "display: none";
+  }
+
+  gp2Fetch("/api/trigger-capture").then((resp) => resp.json()).then(function (data) {
+    done();
     if (data.return_code == 0) {
       // older servers only return the return_code
       if (data.images) {
@@ -260,6 +315,9 @@ function gp2TriggerCapture() {
       toastMessage.innerHTML = "return_code = " + data.return_code;
       toast.show();
     }
+  }).catch(function (err) {
+    done();
+    gp2ShowToast("trigger capture failed: " + err);
   });
 }
 
@@ -276,6 +334,8 @@ function gp2Shutdown() {
       toastMessage.innerHTML = "return_code = " + data.return_code;
       toast.show();
     }
+  }).catch(function (err) {
+    gp2ShowToast("server shutdown failed: " + err);
   });
 }
 
@@ -285,9 +345,14 @@ function gp2CaptureImage() {
   var loading = document.getElementById("gp2CaptureImageLoading");
   loading.style = "display: inline-block";
   button.disabled = true;
-  gp2Fetch("/api/capture-image").then((resp) => resp.json()).then(function (data) {
+
+  function done() {
     button.disabled = false;
     loading.style = "display: none";
+  }
+
+  gp2Fetch("/api/capture-image").then((resp) => resp.json()).then(function (data) {
+    done();
     if (data.return_code == 0) {
       setGlobalJpegPath(data.images);
       var toast = new bootstrap.Toast(toastLiveExample);
@@ -299,6 +364,9 @@ function gp2CaptureImage() {
       toastMessage.innerHTML = "return_code = " + data.return_code;
       toast.show();
     }
+  }).catch(function (err) {
+    done();
+    gp2ShowToast("capture image failed: " + err);
   });
 }
 
@@ -397,6 +465,10 @@ gp2SyncShutterState();
 function gp2CaptureBulb() {
   const seconds = parseInt(document.getElementById("bulbSeconds").value, 10);
   console.log("gp2CaptureBulb -- " + seconds);
+  if (!(seconds >= 1 && seconds <= 240)) {
+    gp2ShowToast("bulb seconds must be 1..240");
+    return;
+  }
   const button = document.getElementById("gp2CaptureBulbButton");
   const loading = document.getElementById("gp2CaptureBulbLoading");
   const text = document.getElementById("gp2CaptureBulbText");
@@ -446,9 +518,14 @@ function gp2CaptureImageDownload() {
   var loading = document.getElementById("gp2CaptureImageDownloadLoading");
   loading.style = "display: inline-block";
   button.disabled = true;
-  gp2Fetch("/api/capture-image-download").then((resp) => resp.json()).then(function (data) {
+
+  function done() {
     button.disabled = false;
     loading.style = "display: none";
+  }
+
+  gp2Fetch("/api/capture-image-download").then((resp) => resp.json()).then(function (data) {
+    done();
     if (data.return_code == 0) {
       setGlobalJpegPath(data.images);
       var toast = new bootstrap.Toast(toastLiveExample);
@@ -460,6 +537,9 @@ function gp2CaptureImageDownload() {
       toastMessage.innerHTML = "return_code = " + data.return_code;
       toast.show();
     }
+  }).catch(function (err) {
+    done();
+    gp2ShowToast("capture image and download failed: " + err);
   });
 }
 
@@ -471,10 +551,12 @@ function gp2FileExif() {
     Object.entries(data).forEach(
       ([k, v]) => {
         var row = tbody.insertRow();
-        row.insertCell(0).innerHTML = k;
-        row.insertCell(1).innerHTML = v;
+        row.insertCell(0).textContent = k;
+        row.insertCell(1).textContent = v;
       }
     );
+  }).catch(function (err) {
+    gp2ShowToast("EXIF data failed: " + err);
   });
 }
 
@@ -593,7 +675,7 @@ const GP2_CONFIG_SETTINGS = [
 
 function gp2ShowToast(message) {
   var toast = new bootstrap.Toast(toastLiveExample);
-  toastMessage.innerHTML = message;
+  toastMessage.textContent = message;
   toast.show();
 }
 
@@ -607,6 +689,8 @@ function gp2SetConfigIndex(configPath, index, successMessage) {
       else {
         gp2ShowToast("return_code = " + data.return_code);
       }
+    }).catch(function (err) {
+      gp2ShowToast("could not set " + configPath + ": " + err);
     });
 }
 
@@ -635,7 +719,7 @@ function gp2FillConfigSelect(data, selectId, labelId) {
     return data;
   }
 
-  document.getElementById(labelId).innerHTML = data.label;
+  document.getElementById(labelId).textContent = data.label;
 
   data.choice.forEach((c) => {
     const option = document.createElement("option");
@@ -652,10 +736,10 @@ function gp2FillConfigSelect(data, selectId, labelId) {
 function gp2ShowModeWheel(data, valueId, labelId) {
   const value = document.getElementById(valueId);
   if (data && data.return_code == 0) {
-    if (labelId) document.getElementById(labelId).innerHTML = "Camera Mode Wheel (" + data.label + ")";
-    value.innerHTML = data.current;
+    if (labelId) document.getElementById(labelId).textContent = "Camera Mode Wheel (" + data.label + ")";
+    value.textContent = data.current;
   } else {
-    value.innerHTML = "&ndash;";
+    value.textContent = "\u2013";
   }
 }
 

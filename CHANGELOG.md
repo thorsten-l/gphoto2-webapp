@@ -5,6 +5,14 @@ All notable changes of the web app (`GP2_WEBAPP_VERSION` in
 The server changes are in the
 [server changelog](https://github.com/thorsten-l/gphoto2-webapi/blob/master/CHANGELOG_WEBAPI_SERVER.md).
 
+## 1.3.1 - unreleased
+
+### Added
+
+- **Server page**: host name, operating system, kernel, CPU (architecture,
+  model, cores), memory and swap of the host gphoto2-webapi runs on (needs
+  a server with `/api/server/info`).
+
 ## 1.3.0 - unreleased
 
 Needs gphoto2-webapi server 1.3.2 (empty text values, escaped text in JSON).
@@ -32,6 +40,19 @@ Needs gphoto2-webapi server 1.3.2 (empty text values, escaped text in JSON).
   not have stay disabled; non-ASCII characters are refused. Settings the
   server blocks for the camera model (`write_blocked` of
   `/api/camera/status`, e.g. EOS R100) are read-only.
+
+### Fixed
+
+- Capture, trigger capture, auto detect, version, EXIF and shutdown: a
+  failed request (server not reachable, login required) shows an error and
+  re-enables the buttons - they stayed disabled and busy before.
+- Camera and server data (EXIF values, detected models and ports, widget
+  labels, version names) is shown as plain text instead of HTML.
+- Long exposure (bulb): the seconds are validated (1..240) before the
+  request (was: e.g. "NaN" for an empty field).
+- Page content taller than the window can be scrolled (config / sequence
+  pages).
+- Toast messages are shown above the login dialog.
 
 ## 1.2.0 - 2026-12-12
 
